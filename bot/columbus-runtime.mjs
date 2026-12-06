@@ -161,7 +161,7 @@ export function installColumbusBoundary(sock, { target=process.env.WHATSAPP_GROU
   base=process.env.WHATSAPP_STATE_DIR||'/var/lib/stacksignal-bot', generateAnswer=answerQuestion,getContext=platformContext,preferEnglish=englishFirst }={}) {
   requireGroup(target);
   let ledger=null,closed=false;
-  restrictSocket(sock,target,code=>{if(ledger&&!closed)ledger.receive(code);});
+  restrictSocket(sock,target,code=>{if(ledger&&!closed){ledger.receive(code);if(code==='blocked_ack_failed'||code==='status_ack_failed')ledger.receiveReady(false);}});
   if(!enabled)return;
   if(!Number.isFinite(activatedAt))throw new Error('Columbus activation timestamp required');
   ledger=new ColumbusLedger(join(base,'columbus.sqlite'));let busy=false,closing=false,connected=false,notices=0;

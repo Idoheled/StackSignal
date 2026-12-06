@@ -157,7 +157,7 @@ test('ignored messages and live/offline status envelopes release delivery withou
  sock.sendMessageAck=async()=>{throw Error('write failed');};sock.ws.emit('CB:status',blocked);await new Promise(setImmediate);
  assert(codes.includes('status_ack_failed'));
 });
-test('incoming queue readiness resets on each connection and only server completion enables it',()=>{
+test('incoming queue readiness resets on close or ACK failure and only server completion enables it',async()=>{
  const root=mkdtempSync(join(tmpdir(),'columbus-incoming-')),sock=socket();
  try{
   installColumbusBoundary(sock,{target,enabled:true,activatedAt,base:root});
@@ -165,6 +165,10 @@ test('incoming queue readiness resets on each connection and only server complet
   sock.ev.emit('connection.update',{receivedPendingNotifications:true});
   assert.equal(runtimeStatus(root).session.receive_ready,1);
   assert(runtimeStatus(root).receive.some(c=>c.code==='offline_complete'));
+  sock.sendMessageAck=async()=>{throw Error('transport failed');};
+  sock.ws.emit('CB:status',{attrs:{id:'STATUS12345',from:'status@broadcast'}});await new Promise(setImmediate);
+  assert.equal(runtimeStatus(root).session.receive_ready,0);
+  sock.ev.emit('connection.update',{receivedPendingNotifications:true});
   sock.ev.emit('connection.update',{connection:'close'});
   assert.equal(runtimeStatus(root).session.receive_ready,0);
   sock.ev.emit('connection.update',{receivedPendingNotifications:true});
