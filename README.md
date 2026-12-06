@@ -26,7 +26,7 @@
 
 ## Release 0.4.3 — Columbus session reliability
 
-Columbus records its outgoing message IDs before transmission so its own operational notices cannot become questions. Real questions from the linked owner's phone still work. A brief activity refresh on connection and every six hours addresses linked-device inactivity; a bounded watchdog checks the actual WhatsApp heartbeat and recovers an abandoned listener. Explicit session revocation still requires owner action.
+Columbus records its outgoing message IDs before transmission so its own operational notices cannot become questions, while preserving questions from the linked owner's phone. Transport acknowledgements unblock incoming delivery without reading private messages or statuses. A brief activity refresh on connection and every six hours addresses linked-device inactivity; a bounded watchdog checks both the heartbeat and incoming-queue readiness. Explicit session revocation still requires owner action.
 
 The December 1 connection repair, safe notification queue, dependency maintenance and arXiv fixes from 0.4.2 remain included. See the [changelog](CHANGELOG.md), [incident review](docs/INCIDENT_REVIEW_2026-12-06.md) and [deployment checkpoints](docs/OPERATIONS.md). Release availability and VM rollout are verified separately.
 

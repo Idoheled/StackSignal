@@ -29,7 +29,7 @@ aggregate bot telemetry; public `/healthz` remains a liveness endpoint.
 | Review heartbeat stale | No fallback/coverage observation in 20 minutes |
 | Daily discovery stale | Enabled discovery lane has no success within 30 hours |
 | Content delivery delayed | Pending more than 15 minutes, missing eligible event, or uncertain send |
-| Paired listener stale | Connected heartbeat absent or older than two minutes |
+| Paired listener unavailable | Connected heartbeat absent/older than two minutes, failed/stale activity, or incoming queue not ready |
 | Question failure | Three generation failures/hour, an uncertain send, or a question stuck over four minutes |
 | Independent VM watchdog | Context API unavailable, or external monitor stale for 20 minutes |
 
@@ -46,7 +46,7 @@ maintenance report; automated checks alone cannot certify every answer.
 
 ## Connection readiness and delivery holds
 
-The receiver checks `connected = 1` and a heartbeat no older than two minutes before claiming a queued event. It checks again after generation. If disconnected, it keeps the same event and prepared summary queued without using retry attempts. A provider send that has already started can still have an uncertain outcome; it remains held for operator reconciliation.
+The receiver checks `connected = 1`, a heartbeat no older than two minutes, a successful activity acknowledgement and completed incoming-queue delivery before claiming a queued event. It checks again after generation. If unavailable, it keeps the same event and prepared summary queued without using retry attempts. A provider send that has already started can still have an uncertain outcome; it remains held for operator reconciliation.
 
 The socket advertises a live WhatsApp Web revision through a ten-second lookup. Missing, malformed or stale fallback results fail explicitly. A running systemd service, registered credential file or healthy Ollama endpoint does not prove that WhatsApp accepted the connection. Verify the signed heartbeat and a fresh provider-confirmed receipt. See the [December 6 incident review](INCIDENT_REVIEW_2026-12-06.md).
 
@@ -89,9 +89,9 @@ socket's own identity and the fixed group recipient for this route. A scoped
 async context permits the vendor's early sender filter only for that verified
 frame; it does not allow personal messages, other group recipients or unrelated
 self-sync traffic. Ordinary inbound group frames retain the same fixed target.
-Ignored message packets receive the pinned library's metadata-only transport
-NACK (`500`), preserving its normal ignored-message protocol without decrypting
-them. This is neither a chat reply nor a read receipt. Only routing attributes
+Ignored message packets and top-level status envelopes receive metadata-only
+transport ACKs without an error code, so they do not hold the incoming queue.
+This is neither a chat reply nor a read receipt. Only routing attributes
 are passed to the acknowledgement method; private ciphertext never reaches a
 receive handler or logger. Signed counters expose blocked frames and failed
 acknowledgements without retaining identities or bodies.
@@ -204,4 +204,4 @@ initial investigation, evidence limits and release verification.
 
 ### Listener recovery and device activity
 
-The systemd process state is insufficient for WhatsApp health: OpenClaw can abandon a listener after exhausting reconnects. The 0.4.3 host watchdog uses SQLite heartbeats and session activity, with bounded restarts and terminal-disconnect protection. See [WhatsApp session reliability](WHATSAPP_SETUP.md#session-reliability-043). Activity protocol success and the linked-device expiry warning are separate checks. The admin health dashboard remains the independent incident surface if WhatsApp itself is unavailable.
+The systemd process state is insufficient for WhatsApp health: OpenClaw can abandon a listener after exhausting reconnects, or remain connected with a blocked incoming queue. The 0.4.3 host watchdog uses SQLite heartbeats, session activity and server-confirmed incoming-queue completion, with bounded restarts and terminal-disconnect protection. The external monitor also checks the signed session fields, creating a durable WhatsApp incident even when its heartbeat is fresh. See [WhatsApp session reliability](WHATSAPP_SETUP.md#session-reliability-043). Activity protocol success and the linked-device expiry warning are separate checks. The admin health dashboard remains the independent incident surface if WhatsApp itself is unavailable.
