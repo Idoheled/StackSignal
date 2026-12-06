@@ -7,7 +7,9 @@ The release includes connection-aware notification queuing, a live WhatsApp Web 
 
 Collector **version 38** was deployed from merged source `e9affcade553812f9bed917dfe38fd3337d8ee7a`, preserving custom cron-secret authentication and all schedules. The 11:00 UTC natural collection/review/evaluation cycle succeeded. The single failed arXiv job completed, preserving its original URL and capturing clean abstract input; failed jobs, watch errors and overdue watches were zero. Dispatcher and platform-context remain at version 5. No database migration, import or historical review was repeated.
 
-VM and website promotion evidence will be recorded after their separate verification gates complete.
+The existing VM delivery runtime was updated to `b62f98f028cece0d7bd83ee663e5c865dd739080` by [guarded recovery run 47641910950](https://github.com/Idoheled/StackSignal/actions/runs/47641910950). Its encrypted report verified the connected listener, unchanged configuration, all four active services, the hash-guarded Web revision adapter and a real fixed-group provider receipt at **11:07:39 UTC / 13:07:39 Israel**. No relinking or uncertain replay occurred. Temporary SSH ingress and the short-lived Actions request were removed.
+
+The website's [v0.4.2 release](https://github.com/Idoheled/StackSignal/releases/tag/v0.4.2) is published only after its exact main commit passes Quality, Production deployment/security smoke and GitHub Release. The release's linked workflow is the website deployment evidence; collector and VM evidence above are independent.
 
 ## Free-plan backend efficiency — November 22, 2026
 

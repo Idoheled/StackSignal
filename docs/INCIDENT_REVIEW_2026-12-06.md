@@ -16,6 +16,10 @@ The correction obtains the live WhatsApp Web revision through `fetchLatestWaWebV
 
 The delivery worker now requires a connected heartbeat no older than two minutes before claiming work and again after generation. A disconnect keeps the same event queued, retaining any prepared summary without consuming retry attempts. A failure after transport starts still creates an uncertain hold; readiness is not an exactly-once delivery guarantee.
 
+## Verified restoration
+
+[Recovery run 47641910950](https://github.com/Idoheled/StackSignal/actions/runs/47641910950) installed the reviewed adapter on the existing VM. WhatsApp connected with the existing identity, all four services were active, and the single recovery check received a provider-confirmed receipt at **December 6, 11:07:39 UTC / 13:07:39 Israel**. A real queued notification also resumed generation after the connection returned. This contrasts with the earlier restart using the stale revision, which remained disconnected.
+
 ## Separate collection defect
 
 One arXiv URL used an extensionless `/pdf/` path. The collector treated its binary response as text, and its job exhausted retries with a database-write failure. Version 38 fetches the HTML abstract for recognized arXiv PDF links, preserving the original stored URL, and rejects PDF content before text ingestion. An unavailable alternate abstract does not prove the original link is dead.
