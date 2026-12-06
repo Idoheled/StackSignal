@@ -44,6 +44,12 @@ answer quality; deployment separately checks actual technical generations and
 identity/language routing. Synthetic samples are reviewed inside the encrypted
 maintenance report; automated checks alone cannot certify every answer.
 
+## Connection readiness and delivery holds
+
+The receiver checks `connected = 1` and a heartbeat no older than two minutes before claiming a queued event. It checks again after generation. If disconnected, it keeps the same event and prepared summary queued without using retry attempts. A provider send that has already started can still have an uncertain outcome; it remains held for operator reconciliation.
+
+The socket advertises a live WhatsApp Web revision through a ten-second lookup. Missing, malformed or stale fallback results fail explicitly. A running systemd service, registered credential file or healthy Ollama endpoint does not prove that WhatsApp accepted the connection. Verify the signed heartbeat and a fresh provider-confirmed receipt. See the [December 6 incident review](INCIDENT_REVIEW_2026-12-06.md).
+
 ## Incident delivery and recovery
 
 ```mermaid
