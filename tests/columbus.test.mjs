@@ -5,12 +5,56 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {questionFrom,restrictSocket} from '../bot/columbus-policy.mjs';
-import {answerQuestion,ColumbusLedger,installColumbusBoundary,articleContext,capabilitiesReply,responseForQuestion,languageGuidance,referencesArticle} from '../bot/columbus-runtime.mjs';
+import {answerQuestion,answerFailureCode,ColumbusLedger,installColumbusBoundary,articleContext,capabilitiesReply,responseForQuestion,languageGuidance,referencesArticle} from '../bot/columbus-runtime.mjs';
 import {DeliveryStore} from '../bot/store.mjs';
 import {runtimeStatus} from '../bot/operations.mjs';
+import {refreshSessionActivity} from '../bot/session-activity.mjs';
 const target='123456789012345678@g.us',now=Date.now(),activatedAt=now-60000;
+test('diagnostics retain fixed failure classes and disconnect codes without private error text',()=>{
+ assert.equal(answerFailureCode(new DOMException('private prompt','TimeoutError')),'model_timeout');
+ assert.equal(answerFailureCode(new Error('Incomplete answer sentence')),'answer_sentence');
+ assert.equal(answerFailureCode(new SyntaxError('secret model response')),'answer_schema');
+ assert.equal(answerFailureCode(new Error('private upstream response')),'answer_generation');
+ const ledger=new ColumbusLedger(':memory:');
+ try{
+  ledger.heartbeat(false,now);ledger.disconnected(401);ledger.heartbeat(false,now+1);
+  assert.equal(ledger.db.prepare('select disconnect_code from session_state').get().disconnect_code,401);
+  ledger.heartbeat(true,now+2);assert.equal(ledger.db.prepare('select disconnect_code from session_state').get().disconnect_code,null);
+  ledger.disconnected('private error');assert.equal(ledger.db.prepare('select disconnect_code from session_state').get().disconnect_code,null);
+  // The previous runtime must still be able to heartbeat after a code rollback.
+  ledger.db.prepare('INSERT INTO runtime_state VALUES(1,?,?) ON CONFLICT(singleton) DO UPDATE SET connected=excluded.connected,heartbeat_at=excluded.heartbeat_at').run(1,now+3);
+  assert.equal(ledger.db.prepare('select heartbeat_at from runtime_state').get().heartbeat_at,now+3);
+ }finally{ledger.close();}
+});
 const message=(text,change={})=>({key:{remoteJid:target,id:'SYNTHETIC12345',participant:'55555@s.whatsapp.net'},messageTimestamp:Math.floor(now/1000),message:{conversation:text},...change});
 function socket(){const calls=[],acks=[];const ws=new EventEmitter(),ev=new EventEmitter();ws.on('CB:message',node=>calls.push(node));return{ws,ev,calls,acks,sendMessageAck:async(node,code)=>acks.push({node,code}),sendMessage:async(jid,body)=>{calls.push({jid,body});return{key:{id:'PROVIDER12345'}};},relayMessage:async jid=>calls.push(jid),groupMetadata:async jid=>({id:jid}),groupFetchAllParticipating:async()=>{throw Error('cross-group fetch');},fetchMessageHistory:async()=>{throw Error('history fetch');}};}
+test('a bot echo arriving before send confirmation cannot become a question; phone questions still work',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'columbus-echo-')),sock=socket();let generated=0,ownID;
+ sock.sendMessage=async(jid,body,options)=>{
+  ownID=options.messageId;
+  sock.ev.emit('messages.upsert',{type:'append',messages:[message(body.text,{key:{remoteJid:target,id:ownID,fromMe:true}})]});
+  return {key:{id:ownID}};
+ };
+ try{
+  installColumbusBoundary(sock,{target,enabled:true,activatedAt,base:root,generateAnswer:async()=>{generated++;return 'A valid technical answer.';}});
+  await sock.sendMessage(target,{text:'Columbus connection check — December 6'});
+  assert.equal(generated,0);
+  const ledger=new ColumbusLedger(join(root,'columbus.sqlite'));
+  try{assert(ledger.isOutbound(ownID));assert.equal(ledger.get(ownID),undefined);}finally{ledger.close();}
+  sock.ev.emit('messages.upsert',{type:'append',messages:[message('Columbus explain TCP',{key:{remoteJid:target,id:'OWNERPHONE123',fromMe:true}})]});
+  await new Promise(setImmediate);assert.equal(generated,1);
+ }finally{sock.ev.emit('connection.update',{connection:'close'});rmSync(root,{recursive:true,force:true});}
+});
+test('session activity is brief, sends no chat messages, restores unavailable and propagates failures',async()=>{
+ const calls=[],sock={user:{name:'Synthetic'},sendPresenceUpdate:async type=>calls.push(type)};
+ await refreshSessionActivity(sock,{wait:async ms=>assert.equal(ms,1000)});
+ assert.deepEqual(calls,['available','unavailable']);
+ calls.length=0;sock.sendPresenceUpdate=async type=>{calls.push(type);if(type==='available')throw Error('write failed');};
+ await assert.rejects(refreshSessionActivity(sock,{wait:async()=>{}}),/write failed/);
+ assert.deepEqual(calls,['available','unavailable']);
+ await assert.rejects(refreshSessionActivity({sendPresenceUpdate:async()=>{}},{wait:async()=>{}}),/unavailable/);
+ await assert.rejects(refreshSessionActivity({user:{name:'Synthetic'},sendPresenceUpdate:()=>new Promise(()=>{})},{timeoutMs:5}),/timeout/);
+});
 test('English and Hebrew prefix requests are exact, fresh, text-only and group-bound',()=>{
  for(const text of ['Columbus explain KAI','columbus: explain KAI','קולומבוס תסביר על KAI'])assert(questionFrom(message(text),'notify',target,{now,activatedAt}));
  for(const mark of ['\u200f','\u200e','\u2067'])assert(questionFrom(message(mark+'קולומבוס מה אתה יכול לעשות?'),'notify',target,{now,activatedAt}));
