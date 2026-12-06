@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Enrich arXiv PDF references through their public HTML abstracts while preserving the original link identity; reject binary PDF responses before text ingestion.
+
 - Diagnose Columbus transport failures without requiring a phone number, with bounded service, queue and connection evidence in the encrypted maintenance report.
 
 ## [0.4.1] - 2026-11-22

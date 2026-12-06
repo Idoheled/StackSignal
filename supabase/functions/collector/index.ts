@@ -6,6 +6,7 @@ import {
   textOnly,
   dateISO,
   htmlMeta,
+  articleFetchURL,
   parseFeed,
   meaningfulChange,
 } from "../_shared/content.ts";
@@ -200,10 +201,16 @@ async function fetchPublic(input: string, etag?: string, maxBytes=2_000_000, lan
       await res.body?.cancel();
       throw new SourceHttpError(res.status);
     }
+    if ((res.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()==='application/pdf') {
+      await res.body?.cancel();
+      throw new Error('PDF extraction is not enabled; retain the reference');
+    }
+    const text=await bodyText(res,maxBytes);
+    if(text.startsWith('%PDF-'))throw new Error('PDF extraction is not enabled; retain the reference');
     return {
       url,
       unchanged: false,
-      text: await bodyText(res,maxBytes),
+      text,
       etag: res.headers.get("etag"),
     };
   }
@@ -652,15 +659,16 @@ async function articleJob(job: any, profile: any) {
       await ingest(item, profile);
     return;
   }
-  if (new URL(job.payload.url).pathname.toLowerCase().endsWith(".pdf"))
+  const fetchURL=articleFetchURL(job.payload.url);
+  if (new URL(fetchURL).pathname.toLowerCase().endsWith(".pdf"))
     throw new Error(
       "PDF saved as a reference; automatic PDF extraction is not enabled",
     );
   let res;
   try {
-    res = await fetchPublic(job.payload.url);
+    res = await fetchPublic(fetchURL);
   } catch (error) {
-    if (error instanceof SourceHttpError && (error.status === 404 || error.status === 410)) {
+    if (fetchURL===job.payload.url && error instanceof SourceHttpError && (error.status === 404 || error.status === 410)) {
       throw new ArticleSourceUnavailable(error.status);
     }
     throw error;

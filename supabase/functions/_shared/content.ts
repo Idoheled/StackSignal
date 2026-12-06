@@ -127,6 +127,13 @@ export function textOnly(s: string) {
     .replace(/\s+/g, " ")
     .trim();
 }
+/** Read the public abstract for arXiv PDF references without changing link identity. */
+export function articleFetchURL(input: string) {
+  const url=new URL(input);
+  const paper=/^\/pdf\/((?:\d{4}\.\d{4,5}|[a-z][a-z.-]*\/\d{7})(?:v[1-9]\d*)?)(?:\.pdf)?\/?$/i.exec(url.pathname);
+  if(url.hostname==='arxiv.org'&&paper){url.pathname='/abs/'+paper[1];url.search='';}
+  return url.toString();
+}
 export function dateISO(s?: string | null) {
   if (!s) return null;
   const t = Date.parse(s);
