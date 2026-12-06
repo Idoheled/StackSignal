@@ -11,6 +11,42 @@ const environment: Record<string,string> = {SUPABASE_URL:"https://database.examp
 };
 await import("../supabase/functions/collector/index.ts");
 
+test('arXiv PDF references use HTML abstracts and binary responses never reach article writes',async()=>{
+ const original=globalThis.fetch;let binary=false,missing=false,archives=0,writes:any[]=[],errors:string[]=[],fetched:string[]=[];
+ const reference='https://arxiv.org/pdf/2611.16180';
+ globalThis.fetch=async(input,init)=>{
+  const u=new URL(String(input)),body=init?.body?JSON.parse(String(init.body)):undefined;
+  if(u.hostname==='arxiv.org'){
+   fetched.push(u.pathname);assert.equal(u.pathname,'/abs/2611.16180');
+   if(missing)return new Response('',{status:404});
+   return binary?new Response('%PDF-1.7\u0000compressed bytes',{headers:{'content-type':'application/pdf'}}):new Response('<title>GPU inference scheduling</title><blockquote class="abstract">We document GPU inference scheduling and KV cache configuration with reproducible latency measurements.</blockquote>',{headers:{'content-type':'text/html'}});
+  }
+  assert.equal(u.hostname,'database.example');
+  if(u.pathname.endsWith('ss_claim_jobs'))return Response.json([{id:'paper-job',kind:'article',attempts:1,payload:{url:reference,kind:'Paper'}}]);
+  if(u.pathname.endsWith('ss_take_budget'))return Response.json(false);
+  if(u.pathname.endsWith('ss_feedback_weights'))return Response.json({});
+  if(u.pathname.endsWith('ss_enqueue_sources'))return Response.json(null);
+  if(u.pathname.endsWith('ss_archive_unavailable_article_job')){archives++;return Response.json(false);}
+  if(u.pathname.endsWith('ss_settings'))return Response.json([{value:{repo_discovery:false,search_monthly_limit:0}}]);
+  if(u.pathname.endsWith('ss_public_input_candidates'))return Response.json([]);
+  if(u.pathname.endsWith('ss_articles')){
+   if(!body)return Response.json([]);
+   writes.push(body);return new Response(null,{status:201});
+  }
+  if(u.pathname.endsWith('ss_jobs')){if(body?.last_error)errors.push(body.last_error);return new Response(null,{status:204});}
+  if(u.pathname.includes('/rpc/ss_ops_'))return Response.json(null);
+  throw Error('Unexpected '+u.pathname);
+ };
+ const run=()=>handler(new Request('https://collector.example',{method:'POST',headers:{'x-collector-secret':secret}}));
+ try{
+  assert.equal((await run()).status,200);assert.equal(fetched.length,1);assert.equal(writes.length,1);
+  assert.equal(writes[0].url,reference);assert.equal(writes[0].title,'GPU inference scheduling');
+  assert.match(writes[0].reference_meta.public_evaluation_input.text,/KV cache configuration/);
+  binary=true;writes=[];await run();assert.equal(writes.length,0);assert.match(errors.at(-1)||'',/PDF extraction/);
+  missing=true;await run();assert.equal(archives,0,'An unavailable alternative abstract does not prove the original PDF is gone');
+ }finally{globalThis.fetch=original;}
+});
+
 test("unchanged RSS feeds do not replay deleted links and changed feeds still queue",async()=>{
  const previous=globalThis.fetch;let source:any={id:"feed",url:"https://developer.nvidia.com/blog/feed/",active:true,type:"rss",revision:1,name:"NVIDIA",priority:1};
  let title="GPU infrastructure",batches=0;

@@ -157,3 +157,11 @@ The [conservative Gemini evaluator](GEMINI_EVALUATION.md) is a separate optional
 Explicit watches cover known dependencies. Open-web queries, GitHub Trending, new-project search and rotating exploration broaden discovery beyond the watchlist. This is useful coverage, not autonomous exhaustive research: query design, indexing, finite result counts and heuristic ranking all leave gaps. The current product has no automatic research planner, embedding-based semantic ranker or independent claim-verification engine.
 
 Keep source evidence visible, use feedback, and revise coverage as the team's stack evolves. Every useful discovery still deserves a human applicability check before production use.
+
+## arXiv reference enrichment
+
+arXiv PDF links are enriched from the corresponding public HTML abstract. The
+stored URL and original discovery time remain unchanged. Binary PDF responses,
+including URLs without a `.pdf` suffix, are never decoded into article text.
+A failed alternative abstract fetch does not qualify the original reference
+for automatic dead-link archival.
