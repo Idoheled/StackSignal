@@ -28,8 +28,8 @@ def main():
     base=Path('/var/lib/stacksignal-bot');source=Path('/opt/stacksignal-pairing');runtime=Path('/opt/stacksignal')
     report={'status':'incomplete','stage':'preflight','uncertain_replayed':0}
     saved={};stopped=False;installed=False
-    def command(args,timeout=30,data=None):
-        result=subprocess.run(args,input=data,capture_output=True,timeout=timeout)
+    def command(args,timeout=30,data=None,extra_env=None):
+        result=subprocess.run(args,input=data,capture_output=True,timeout=timeout,env={**os.environ,**(extra_env or {})})
         if result.returncode:raise RuntimeError('Host command failed')
         return result.stdout
     def heartbeat():
@@ -117,11 +117,14 @@ def main():
             if heartbeat():break
             time.sleep(3)
         report['connected_after']=heartbeat();report['after']=counts();report['channel_after']=channel_state()
+        if report['connected_after']:
+            report['verification_receipt']=json.loads(command(['runuser','-u','stacksignal','--','env','HOME='+str(base),'PATH=/opt/node/bin:/usr/local/bin:/usr/bin:/bin',
+                'OPENCLAW_STATE_DIR='+str(base/'openclaw'),'OPENCLAW_CONFIG_PATH='+str(cfg_path),'/opt/node/bin/node',str(source/'bot/deploy/recovery-receipt.mjs')],timeout=55,extra_env={'WHATSAPP_GROUP_JID':env['WHATSAPP_GROUP_JID']}))
         if env_path.read_bytes()!=env_bytes or cfg_path.read_bytes()!=cfg_bytes:raise RuntimeError('Configuration changed during recovery')
         report['services']={name:subprocess.run(['systemctl','is-active','--quiet',name]).returncode==0 for name in ('stacksignal-openclaw','stacksignal-bot','ollama','caddy')}
         report['code_sha256']={name:hashlib.sha256((runtime/name).read_bytes()).hexdigest() for name in FILES}
         Path('/etc/stacksignal/delivery-source').write_text(request['sha']+'\n')
-        report.update(status='ready' if report['connected_after'] and all(report['services'].values()) else 'needs_attention',stage='complete',delivery_sha=request['sha'],configuration_preserved=True,live_version_patch=True,boundary_sha256=hashlib.sha256(plugin_path.read_bytes()).hexdigest())
+        report.update(status='ready' if report['connected_after'] and all(report['services'].values()) and report.get('verification_receipt',{}).get('status')=='sent' else 'needs_attention',stage='complete',delivery_sha=request['sha'],configuration_preserved=True,live_version_patch=True,boundary_sha256=hashlib.sha256(plugin_path.read_bytes()).hexdigest())
     except Exception as error:
         report['error_type']=type(error).__name__
     finally:
