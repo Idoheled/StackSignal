@@ -138,6 +138,14 @@ ambiguity of a timeout after a send starts; those events stay held.
 
 ## Guarded manual maintenance
 
+`delivery_recovery` installs only the reviewed receiver/worker/store/operations
+files on the recorded host, checkpoints the local ledgers, and restarts the
+existing paired services. It requires the same owner, exact commit, expiring
+encrypted request and pinned host guards as diagnostics. It preserves runtime
+configuration, group routing and all uncertain events, reports the before/after
+connection state, and records delivery code separately in
+`/etc/stacksignal/delivery-source`. It does not re-pair or send a test message.
+
 The owner-only `whatsapp_pairing` manual CI operation accepts an exact-commit,
 15-minute private encrypted request. It verifies the saved existing host, no
 active provisioning lease and disabled provisioning control. A temporary runner
