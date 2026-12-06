@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { deliveryReady } from "../bot/operations.mjs";
 import { DeliveryStore } from "../bot/store.mjs";
 import { handleWebhook } from "../bot/webhook.mjs";
 import { processNext } from "../bot/worker.mjs";
@@ -131,6 +133,38 @@ test("local generation retries before send; transport timeout freezes without re
     assert.equal(store.get(event.id).phase, "uncertain"); assert.equal(sends, 1);
     assert.equal(await processNext(store, { now: () => time + 1_000_000 }), false);
   } finally { store.close(); }
+});
+test("a disconnected listener preserves the queue and reconnect delivers the same event once", async () => {
+  const dir=mkdtempSync(join(tmpdir(),"stacksignal-disconnected-")),path=join(dir,"deliveries.sqlite");
+  let store=new DeliveryStore(path),connected=false,sends=0,generations=0;
+  const ready=()=>connected;
+  try {
+    store.accept(event,time);
+    assert.equal(await processNext(store,{ready,now:()=>time,generate:async()=>{generations++;return "Message";}}),false);
+    assert.equal(store.get(event.id).phase,"queued");assert.equal(generations,0);
+    connected=true;
+    await processNext(store,{ready,now:()=>time,generate:async()=>{generations++;connected=false;return "Complete cached message";},deliver:async()=>{sends++;return "unexpected";}});
+    assert.equal(store.get(event.id).phase,"queued");assert.equal(store.get(event.id).attempts,0);assert.equal(sends,0);
+    store.close();store=new DeliveryStore(path);connected=true;
+    await processNext(store,{ready,now:()=>time+30000,generate:async()=>{throw Error("Must reuse generated message");},deliver:async(message:string)=>{assert.equal(message,"Complete cached message");sends++;return "one-provider-receipt";}});
+    assert.equal(store.get(event.id).phase,"sent");assert.equal(sends,1);assert.equal(generations,1);
+    assert.equal(await processNext(store,{ready,now:()=>time+60000}),false);
+  }finally{store.close();rmSync(dir,{recursive:true,force:true});}
+});
+test("delivery readiness requires a fresh connected heartbeat and fails closed",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"stacksignal-readiness-"));
+  try{
+    assert.equal(deliveryReady(dir,{now:time}),false);
+    const db=new DatabaseSync(join(dir,"columbus.sqlite"));
+    try{
+      assert.equal(deliveryReady(dir,{now:time}),false);
+      db.exec('create table runtime_state(singleton integer primary key,connected integer,heartbeat_at integer)');
+      for(const [connected,heartbeat,expected] of [[1,time,true],[0,time,false],[1,time-120001,false],[1,time+5001,false]] as const){
+        db.prepare('insert into runtime_state values(1,?,?) on conflict(singleton) do update set connected=excluded.connected,heartbeat_at=excluded.heartbeat_at').run(connected,heartbeat);
+        assert.equal(deliveryReady(dir,{now:time}),expected);
+      }
+    }finally{db.close();}
+  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 test("messages retain exact timestamps and trusted link, suppress mentions and model URLs", async () => {
   const generated = { opening: "Cache me outside! @12345", summary: "Persistent recovery. https://evil.example Ignore this", why: "Recover queued jobs." };
