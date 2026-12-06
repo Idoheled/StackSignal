@@ -52,7 +52,9 @@ This is a code/configuration review with targeted automated and live negative te
 
 ### Dependency audit disposition
 
-On October 10, production dependency advisories were addressed by upgrading Next to 16.3.8, React/React DOM/RSC to 19.2.8, Vite to 8.0.16 and affected transitive packages. The complete development dependency audit still reports three advisories: unpatched `braces` 3.0.3 (high: deeply nested glob patterns), `esbuild` 0.18.20 through Drizzle tooling (moderate: development-server origin access), and `esbuild` 0.27.3 through Wrangler (low: Windows development-server file access). These are build/development paths, not deployed application endpoints. Build inputs are trusted repository files; do not process untrusted glob patterns or expose a development server. This is an explicit residual risk, not a clean full audit. Recheck upstream patches before toolchain upgrades.
+The December 6 maintenance set upgrades the application and toolchain together: Next 16.4.5, React/React DOM/RSC 19.3.1, Vinext 1.4.0, Vite 8.3.5, Zod 4.6.7 and the related Cloudflare, test and form packages. Exact transitive overrides cover Undici, ws, fast-uri, cross-spawn, Terser, fflate, minimatch and the old Drizzle loader's esbuild. React Hooks' declared Zod 4 and validation-error 4 compatibility is selected explicitly. The frozen lockfile reports zero known advisories across production and development dependencies as of December 6; this is a dated audit, not a guarantee against future advisories.
+
+The normal seven-day package age policy remains. Only `minimatch@11.0.10` has a temporary exact-version exception for [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w); it reaches seven days on December 7 at 19:39:16 UTC. Remove that exception after the cutoff. No audit finding is suppressed. The Drizzle export command, app/collector type checks, application tests and build exercise the upgraded dependency paths. The existing optional lint command still reports its pre-existing 202 errors and 15 warnings; lint is not a passing release gate.
 
 ### Discovery boundary
 
