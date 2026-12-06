@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-06
+
+- Fix Columbus reconnects after WhatsApp retired the pinned Web client revision: use a bounded live revision lookup, preserve the verified group boundary and paired identity, and fail clearly if only a stale fallback is available.
+- Keep new-link and incident notifications queued while the WhatsApp listener is disconnected or stale; recheck after generation and reuse the prepared message after reconnecting. Preserve uncertain sends for reconciliation.
+- Enrich arXiv PDF references through their public HTML abstracts while preserving the original link identity; reject binary PDF responses before text ingestion.
+- Update the application, Cloudflare toolchain, React/form libraries and pinned CI actions together; resolve known dependency advisories, including transitive development tooling, while retaining the frozen lockfile and narrowly scoped release-age policy.
+- Diagnose Columbus transport failures without requiring a phone number, with bounded service, queue and connection evidence in the encrypted maintenance report.
+- Refresh the README banner and document connection readiness, provider-version recovery, collector rollout boundaries and the dependency maintenance checkpoint.
+
 ## [0.4.1] - 2026-11-22
 
 - Reduce Supabase transfer by selecting only incomplete public inputs in the database, preserving the collection window, eight-item batch and existing schedules.

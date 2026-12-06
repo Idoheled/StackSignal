@@ -57,6 +57,10 @@ export class DeliveryStore {
   prepareSend(id, message, now = Date.now()) {
     return this.db.prepare("UPDATE deliveries SET phase='sending',message=?,updated_at=? WHERE id=? AND phase='generating'").run(message, now, id).changes === 1;
   }
+  deferTransport(id, message, now = Date.now()) {
+    return this.db.prepare("UPDATE deliveries SET phase='queued',message=?,available_at=?,updated_at=? WHERE id=? AND phase='generating'")
+      .run(message, now + 30_000, now, id).changes === 1;
+  }
   confirm(id, messageID, now = Date.now()) {
     if (typeof messageID !== "string" || !messageID.trim() || messageID.length > 256) throw new Error("Invalid provider message ID");
     this.db.exec("BEGIN IMMEDIATE");

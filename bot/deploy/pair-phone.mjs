@@ -1,3 +1,4 @@
+import { currentWhatsAppVersion } from '../whatsapp-version.mjs';
 // One-time owner-requested phone-code login. Never emits phone/auth/code to logs.
 import { createCipheriv, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -63,7 +64,7 @@ async function main() {
   let pendingSaves = Promise.resolve(), sock, codeRequested = false, settled = false;
   const persist = value => { const tmp = resultPath + ".tmp"; writeFileSync(tmp, JSON.stringify(value), { mode: 0o600 }); renameSync(tmp, resultPath); };
   const logger = { level: "silent", child() { return this; }, trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {} };
-  const { version } = await wa.fetchLatestBaileysVersion();
+  const { version } = await currentWhatsAppVersion(wa.fetchLatestWaWebVersion);
   const makeSocket = wa.makeWASocket || wa.default;
   sock = makeSocket({ version, auth: state, logger, browser: wa.Browsers.macOS("Chrome"),
     syncFullHistory: false, markOnlineOnConnect: false, fireInitQueries: false });

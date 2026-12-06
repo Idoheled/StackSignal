@@ -118,3 +118,10 @@ The card displays the stored technical score, while relevance sorting also uses 
 For collection rules and provenance, read [coverage](COVERAGE.md). For trust boundaries, recovery and known verification limits, read [security](SECURITY.md) and [operator onboarding](ONBOARDING.md#operators).
 
 Repository suggestion thresholds and daily/weekly Trending are editable under Administration → Coverage. Details show real watcher counts, release activity, license and snapshot age. See [maintenance and platform probes](REPOSITORY_DISCOVERY.md).
+
+
+## Columbus delivery status
+
+Automatic WhatsApp alerts require a newly discovered link and its first useful review after notification activation. A metadata refresh or repeat review does not create another broadcast. There is no fixed promise of a message every few minutes: discovery, evidence, review results and provider quotas determine which links qualify.
+
+Administrators can distinguish a quiet eligible queue from a disconnected listener in **Admin → Dashboard**. New events wait durably during disconnection. A send with an uncertain result remains held until an operator checks it, preventing an automatic duplicate. The website and collection schedules continue independently of WhatsApp.

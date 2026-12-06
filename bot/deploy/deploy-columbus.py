@@ -84,7 +84,7 @@ try:
  backup.mkdir(parents=True,mode=0o700,exist_ok=True)
  saved.append((env,env_text.encode()));(backup/'bot.env').write_text(env_text)
  modified=True
- files=['bot/server.mjs','bot/store.mjs','bot/webhook.mjs','bot/worker.mjs','bot/transport.mjs','bot/message.mjs','bot/operations.mjs','bot/columbus-policy.mjs','bot/columbus-runtime.mjs','supabase/functions/_shared/whatsapp-protocol.ts']
+ files=['bot/server.mjs','bot/store.mjs','bot/webhook.mjs','bot/worker.mjs','bot/transport.mjs','bot/message.mjs','bot/operations.mjs','bot/columbus-policy.mjs','bot/columbus-runtime.mjs','bot/whatsapp-version.mjs','supabase/functions/_shared/whatsapp-protocol.ts']
  for name in files:
   dest=runtime/name;prior=dest.read_bytes() if dest.exists() else None;saved.append((dest,prior))
   if prior is not None:
@@ -92,7 +92,7 @@ try:
   dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source/name,dest);dest.chmod(0o644)
  # Keep adapter imports inside the managed plugin's source-capture boundary.
  # They are reviewed source, not an external loader exception or extra agent.
- for name in ('bot/columbus-policy.mjs','bot/columbus-runtime.mjs','bot/operations.mjs','supabase/functions/_shared/whatsapp-protocol.ts'):
+ for name in ('bot/columbus-policy.mjs','bot/columbus-runtime.mjs','bot/whatsapp-version.mjs','bot/operations.mjs','supabase/functions/_shared/whatsapp-protocol.ts'):
   dest=plugin_root/'stacksignal'/name;prior=dest.read_bytes() if dest.exists() else None;saved.append((dest,prior))
   dest.parent.mkdir(parents=True,exist_ok=True)
   for parent in [dest.parent,*dest.parents]:

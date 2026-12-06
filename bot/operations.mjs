@@ -41,6 +41,16 @@ export function runtimeStatus(base,{now=Date.now()}={}){
  const delivery=join(base,'deliveries.sqlite');if(existsSync(delivery)){const db=new DatabaseSync(delivery,{readOnly:true});try{out.deliveries=Object.fromEntries(db.prepare('select phase,count(*) n from deliveries group by phase').all().map(r=>[r.phase,r.n]));out.deliveries.stuck=db.prepare("select count(*) n from deliveries where (phase in ('generating','sending') and updated_at<?) or(phase='queued' and available_at<?)").get(now-240000,now-900000).n;}finally{db.close();}}
  return out;
 }
+export function deliveryReady(base,{now=Date.now()}={}){
+ const path=join(base,'columbus.sqlite');
+ if(!existsSync(path))return false;
+ let db;
+ try{
+  db=new DatabaseSync(path,{readOnly:true});
+  const row=db.prepare('select connected,heartbeat_at from runtime_state where singleton=1').get();
+  return row?.connected===1&&Number.isSafeInteger(row.heartbeat_at)&&row.heartbeat_at<=now+5000&&now-row.heartbeat_at<=120000;
+ }catch{return false;}finally{db?.close();}
+}
 export function formatIncident(p){return ['🤖 *Columbus · קולומבוס*',p.phase==='recovery'?'🟢 Recovered. Even platforms deserve a comeback.':'🚨 Platform problem. The gremlins have been located.',`*${p.code.replaceAll('_',' ')}*`,p.summary,`Observed: ${p.observed_at}`,`Administrator health dashboard: ${p.ui_url}`].join('\n\n');}
 export async function watchdog(store,{secret,origin,now=Date.now(),getContext=platformContext}={}){
  store.db.exec("create table if not exists watchdog(code text primary key,id text not null,first_seen integer not null,notified integer not null default 0)");

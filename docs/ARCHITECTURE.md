@@ -241,3 +241,10 @@ member to exit the actual group. Registration never automatically changes
 WhatsApp membership. See [registration](WHATSAPP_REGISTRATION.md) and the
 [operational topology and recovery](WHATSAPP_SETUP.md). The retired allocator is
 not part of the running notification path.
+
+
+## Notification transport readiness (0.4.2)
+
+The private PostgreSQL outbox and VM SQLite ledger retain event identity across retries. The receiver requires a fresh connected listener before claiming work and rechecks after local generation. Disconnecting during generation defers the same event and retains its prepared message. Transport exceptions after a send begins stay uncertain and require reconciliation; readiness checks cannot guarantee exactly-once delivery across a provider/network failure.
+
+The hash-guarded WhatsApp socket adapter preserves the fixed-group, pre-decryption boundary and obtains the current WhatsApp Web revision with a bounded lookup. Paired identity and routing are independent of the advertised Web client revision. Collector PDF handling is likewise explicit: supported arXiv PDF references use their HTML abstract for public evidence, retaining the original stored URL; binary PDF responses never enter text extraction.

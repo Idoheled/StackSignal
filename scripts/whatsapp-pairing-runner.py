@@ -15,8 +15,9 @@ STAGE="request_validation"
 
 def validate_request(request,sha,now=None):
     now=time.time()*1000 if now is None else now
-    if (request.get("sha")!=sha or not re.fullmatch(r"[1-9][0-9]{7,14}",request.get("phone",""))
-        or request.get("operation","pair") not in ("pair","activation_test","delivery_readiness","columbus_deploy","columbus_diagnostics")
+    diagnostic=request.get("operation") in ("columbus_diagnostics","delivery_recovery")
+    if (request.get("sha")!=sha or (not diagnostic and not re.fullmatch(r"[1-9][0-9]{7,14}",request.get("phone","")))
+        or request.get("operation","pair") not in ("pair","activation_test","delivery_readiness","columbus_deploy","columbus_diagnostics","delivery_recovery")
         or request.get("verification_mode") not in (None,"answer_only","quality_audit")
         or(request.get("verification_mode")=="quality_audit" and request.get("operation")!="columbus_diagnostics")
         or not re.fullmatch(r"[0-9a-f]{64}",request.get("key",""))
@@ -88,7 +89,17 @@ def main():
             run(["git","archive","--format=tar","-o",str(archive),sha,"bot","supabase/functions/_shared/whatsapp-protocol.ts"])
             run(["scp",*ssh_options,str(archive),"ubuntu@"+public_ip+":stacksignal-pairing.tar"])
             run(ssh+["sudo install -d -m 0755 /opt/stacksignal-pairing && sudo tar -xf stacksignal-pairing.tar -C /opt/stacksignal-pairing && rm stacksignal-pairing.tar"])
-            private={k:request[k] for k in ("phone","key","session","expires_at")}
+            private={k:request[k] for k in ("key","session","expires_at")}
+            if "phone" in request:private["phone"]=request["phone"]
+            if request.get("operation")=="delivery_recovery":
+                STAGE="recover_existing_delivery_runtime"
+                private.update(operation="delivery_recovery",sha=sha)
+                raw=run(ssh+["sudo python3 /opt/stacksignal-pairing/bot/deploy/recover-delivery.py"],json.dumps(private).encode(),timeout=300)
+                result=json.loads(raw)
+                if result.get("session")!=request["session"] or result.get("status")!="private_result":raise RuntimeError("Invalid private recovery result")
+                print("MAINTENANCE_ENCRYPTED:"+json.dumps({k:result[k] for k in ("status","session","nonce","encrypted","tag")},separators=(",",":")),flush=True)
+                print(json.dumps({"status":"delivery_recovery_report_ready","provisioning_enabled":False}),flush=True)
+                return
             if request.get("operation")=="columbus_diagnostics":
                 STAGE="read_group_runtime_diagnostics"
                 if request.get("verification_mode")=="quality_audit":private["quality_audit"]=True

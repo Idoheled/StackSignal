@@ -128,7 +128,23 @@ reconciliation. A disconnected WhatsApp gateway is a delivery failure even if
 HTTP health is green. Check `openclaw channels status --json` under the existing
 service account and inspect private diagnostics; do not publish credentials.
 
+Before claiming a queued event, the worker requires a connected listener
+heartbeat no older than two minutes. It checks again after generation, since
+the connection can drop while Ollama composes the message. If that check fails,
+the same event and prepared text return to the queue without consuming a model
+retry or attempting a send. Missing, unreadable and stale heartbeat state fail
+closed. Reconnection resumes ordinary pacing. This check cannot remove the
+ambiguity of a timeout after a send starts; those events stay held.
+
 ## Guarded manual maintenance
+
+`delivery_recovery` installs only the reviewed receiver/worker/store/operations
+files on the recorded host, checkpoints the local ledgers, and restarts the
+existing paired services. It requires the same owner, exact commit, expiring
+encrypted request and pinned host guards as diagnostics. It preserves runtime
+configuration, group routing and all uncertain events, reports the before/after
+connection state, and records delivery code separately in
+`/etc/stacksignal/delivery-source`. It does not re-pair or send a test message.
 
 The owner-only `whatsapp_pairing` manual CI operation accepts an exact-commit,
 15-minute private encrypted request. It verifies the saved existing host, no
@@ -217,3 +233,10 @@ Provider references: [OpenClaw WhatsApp](https://docs.openclaw.ai/channels/whats
 [local-only settings](https://docs.ollama.com/faq),
 [Caddy HTTPS](https://caddyserver.com/docs/automatic-https),
 [Oracle Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm).
+
+
+### Retired WhatsApp Web revision
+
+The pinned Baileys helper `fetchLatestBaileysVersion()` reads a repository constant; `isLatest: true` does not prove that WhatsApp still accepts it. Version retirement around December 1, 2026 caused reconnect failures while registered credentials and systemd remained healthy. The reviewed adapter now uses `fetchLatestWaWebVersion()` through a ten-second, validated lookup. The patch validates the original package hash and only upgrades recognized StackSignal adapter states. Both group-verification and future pairing helpers use the same lookup.
+
+Do not relink, reset credentials, enable history or broaden group permissions for this failure. Use the scoped existing-host recovery, then verify actual connection and receipt evidence. See [incident review](INCIDENT_REVIEW_2026-12-06.md). The 2026.10.3 runtime pin remains deliberate because the custom pre-decryption boundary is tied to that package; a full OpenClaw upgrade requires revalidating that boundary.

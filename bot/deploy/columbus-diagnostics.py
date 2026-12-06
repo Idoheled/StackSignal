@@ -1,5 +1,6 @@
 """Read-only runtime diagnostics. Never return messages, addresses or credentials."""
 import json
+import re
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -17,6 +18,20 @@ with sqlite3.connect((base/'columbus.sqlite').as_uri()+'?mode=ro',uri=True) as d
 creds=json.loads((base/'openclaw/credentials/whatsapp/default/creds.json').read_text())
 report['identity']={'registered':bool(creds.get('registered')),'has_id':bool(creds.get('me',{}).get('id')),'has_lid':bool(creds.get('me',{}).get('lid'))}
 report['services']={name:subprocess.run(['systemctl','is-active','--quiet',name]).returncode==0 for name in ('stacksignal-openclaw','stacksignal-bot','ollama','caddy')}
+report['service_state']=subprocess.run(['systemctl','show','stacksignal-openclaw','--property=ActiveState,SubState,Result,ExecMainStatus,NRestarts,ActiveEnterTimestamp,MemoryCurrent'],capture_output=True,text=True,timeout=10).stdout.splitlines()
+with sqlite3.connect((base/'deliveries.sqlite').as_uri()+'?mode=ro',uri=True) as db:
+ report['delivery_counts']=[dict(zip(['phase','count','oldest_update','newest_update'],row)) for row in db.execute('select phase,count(*),min(updated_at),max(updated_at) from deliveries group by phase')]
+ report['uncertain_attempts']=[dict(zip(['attempts','count'],row)) for row in db.execute("select attempts,count(*) from deliveries where phase='uncertain' group by attempts")]
+report['disk']=subprocess.run(['df','-P',str(base)],capture_output=True,text=True,timeout=10).stdout.splitlines()[-1].split()[1:5]
+failure_log=subprocess.run(['journalctl','-u','stacksignal-openclaw','--since','7 days ago','--no-pager','-o','cat','-n','10000'],capture_output=True,text=True,timeout=20).stdout
+codes=['logged out','restart required','connection closed','connection failure','reconnect','401','403','408','428','440','515','ENOSPC','ENOMEM','out of memory','fatal','max retries']
+report['failure_counts']={code:failure_log.lower().count(code.lower()) for code in codes}
+# Only connection/service diagnostics, never message/decryption lines or bodies.
+lines=[line for line in failure_log.splitlines() if any(code in line.lower() for code in ('connection closed','connection failure','reconnect','logged out','channel exited','fatal'))]
+safe='\n'.join(lines[-20:])
+safe=re.sub(r'https?://[^\s"<>]+','[URL]',safe)
+safe=re.sub(r'\b\d{5,}(?:[:@.-][A-Za-z0-9.-]+)*','[IDENTIFIER]',safe)
+report['connection_diagnostic']=safe[-5000:]
 if request.get('quality_audit') is True:
  # Only checked-in synthetic prompts. No group text, provider keys or chat sends.
  env=dict(line.split('=',1) for line in Path('/etc/stacksignal/bot.env').read_text().splitlines() if '=' in line and not line.startswith('#'))
