@@ -42,3 +42,17 @@ test("plugin verification rejects managed-looking symlinks and entry points outs
     assert.throws(()=>validateWhatsAppReport({...f.report,plugin:{...f.report.plugin,source:join(outside,"index.ts")}},f.state),/plugin_path/);
   } finally {f.cleanup();}
 });
+
+
+test("WhatsApp uses the live revision and rejects the stale fallback", async () => {
+  const { currentWhatsAppVersion } = await import('../bot/whatsapp-version.mjs');
+  let observed;
+  assert.deepEqual(await currentWhatsAppVersion(async options => {
+    observed = options.signal;
+    return { version: [2, 3000, 1056616254], isLatest: true };
+  }), { version: [2, 3000, 1056616254] });
+  assert.equal(observed.aborted, true);
+  for (const result of [{version:[2,3000,1043857760],isLatest:false}, {version:[2,3000,'bad'],isLatest:true}, {version:[2,3000,1,2],isLatest:true}])
+    await assert.rejects(currentWhatsAppVersion(async()=>result), /whatsapp_live_version_unavailable/);
+  await assert.rejects(currentWhatsAppVersion(()=>new Promise(()=>{}),{timeoutMs:10}), /whatsapp_version_timeout/);
+});

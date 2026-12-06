@@ -1,3 +1,4 @@
+import { currentWhatsAppVersion } from '../whatsapp-version.mjs';
 // Resolve only the supplied invite and verify membership; never sends a message.
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -20,7 +21,7 @@ const wa = await import(pathToFileURL(require.resolve("baileys")).href);
 const { state, saveCreds } = await wa.useMultiFileAuthState(join(statePath, "credentials", "whatsapp", "default"));
 if (!state.creds.registered || (state.creds.me?.id || "").split(":")[0].split("@")[0] !== request.phone) throw new Error("paired_identity_mismatch");
 const logger = { level: "silent", child() { return this; }, trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {} };
-const { version } = await wa.fetchLatestBaileysVersion();
+const { version } = await currentWhatsAppVersion(wa.fetchLatestWaWebVersion);
 const sock = (wa.makeWASocket || wa.default)({ version, auth: state, logger, browser: wa.Browsers.macOS("Chrome"),
   syncFullHistory: false, fireInitQueries: false, markOnlineOnConnect: false });
 // Same directory-only receive boundary as pinned OpenClaw: no chat consumption.

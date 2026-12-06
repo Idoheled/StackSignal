@@ -13,26 +13,27 @@ class BoundaryDeployment(unittest.TestCase):
    with self.assertRaisesRegex(RuntimeError,'differs'):patch.patch(path)
    self.assertEqual(path.read_text(),'unreviewed source');self.assertEqual(len(list(Path(root).iterdir())),1)
  def test_upgrade_accepts_only_the_previously_reviewed_group_boundary(self):
-  original='\t\tsyncFullHistory: false,\n\t\tfireInitQueries: receiveMode !== "directory",\n\tif (receiveMode === "directory") for (const event of [\n'
+  original='const { version } = await fetchLatestBaileysVersion();\n\t\tsyncFullHistory: false,\n\t\tfireInitQueries: receiveMode !== "directory",\n\tif (receiveMode === "directory") for (const event of [\n'
   pinned=patch.ORIGINAL_SHA256
   try:
    patch.ORIGINAL_SHA256=hashlib.sha256(original.encode()).hexdigest()
    with tempfile.TemporaryDirectory() as root:
     path=Path(root)/'runtime.mjs';path.write_text(original);patch.patch(path)
     expected=path.read_text()
-    legacy=expected.replace('installColumbusBoundary, ignoreRoute','installColumbusBoundary').replace('ignoreRoute(jid, process.env.WHATSAPP_GROUP_JID)','jid !== process.env.WHATSAPP_GROUP_JID')
+    legacy=patch.boundary_source(original).replace('installColumbusBoundary, ignoreRoute','installColumbusBoundary').replace('ignoreRoute(jid, process.env.WHATSAPP_GROUP_JID)','jid !== process.env.WHATSAPP_GROUP_JID')
     path.write_text(legacy);self.assertTrue(patch.patch(path));self.assertEqual(path.read_text(),expected)
     self.assertFalse(patch.patch(path))
+    path.write_text(patch.boundary_source(original));self.assertTrue(patch.patch(path));self.assertEqual(path.read_text(),expected)
   finally:patch.ORIGINAL_SHA256=pinned
  def test_idempotence_and_an_explicit_rollback_preserve_the_original(self):
-  original='\t\tsyncFullHistory: false,\n\t\tfireInitQueries: receiveMode !== "directory",\n\tif (receiveMode === "directory") for (const event of [\n'
+  original='const { version } = await fetchLatestBaileysVersion();\n\t\tsyncFullHistory: false,\n\t\tfireInitQueries: receiveMode !== "directory",\n\tif (receiveMode === "directory") for (const event of [\n'
   pinned=patch.ORIGINAL_SHA256
   try:
    patch.ORIGINAL_SHA256=hashlib.sha256(original.encode()).hexdigest()
    with tempfile.TemporaryDirectory() as root:
     path=Path(root)/'runtime.mjs';path.write_text(original)
     self.assertTrue(patch.patch(path));installed=path.read_text()
-    self.assertIn('shouldIgnoreJid',installed);self.assertIn('shouldSyncHistoryMessage',installed);self.assertIn('installColumbusBoundary',installed)
+    self.assertIn('currentWhatsAppVersion(fetchLatestWaWebVersion)',installed);self.assertIn('shouldIgnoreJid',installed);self.assertIn('shouldSyncHistoryMessage',installed);self.assertIn('installColumbusBoundary',installed)
     self.assertFalse(patch.patch(path))
     path.write_text(original);self.assertTrue(patch.patch(path))
     path.write_text('unexpected change')
