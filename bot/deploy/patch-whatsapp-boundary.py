@@ -8,7 +8,7 @@ from pathlib import Path
 ORIGINAL_SHA256='c54b159b54b59812995e90a02bcd38f543fe54a82ccc0dcd43c988bc2eeb6c93'
 IMPORT="import { installColumbusBoundary, ignoreRoute } from '../../stacksignal/bot/columbus-runtime.mjs';\n"
 
-def patched_source(original):
+def boundary_source(original):
     if hashlib.sha256(original.encode()).hexdigest()!=ORIGINAL_SHA256:
         raise RuntimeError('Pinned WhatsApp session source differs; refuse unsafe patch')
     replacements={
@@ -20,6 +20,13 @@ def patched_source(original):
         if original.count(old)!=1:raise RuntimeError('Pinned socket contract changed')
         original=original.replace(old,new)
     return IMPORT+original
+
+def patched_source(original):
+    source=boundary_source(original)
+    old='const { version } = await fetchLatestBaileysVersion();'
+    if source.count(old)!=1:raise RuntimeError('Pinned version lookup changed')
+    imports="import { fetchLatestWaWebVersion } from 'baileys';\nimport { currentWhatsAppVersion } from '../../stacksignal/bot/whatsapp-version.mjs';\n"
+    return imports+source.replace(old,'const { version } = await currentWhatsAppVersion(fetchLatestWaWebVersion);')
 
 def patch(path):
     path=Path(path)
@@ -36,8 +43,9 @@ def patch(path):
         readable(backup)
         expected=patched_source(backup.read_text())
         if current==expected:return False
-        legacy=expected.replace('installColumbusBoundary, ignoreRoute','installColumbusBoundary').replace('ignoreRoute(jid, process.env.WHATSAPP_GROUP_JID)','jid !== process.env.WHATSAPP_GROUP_JID')
-        if current not in (backup.read_text(),legacy):raise RuntimeError('Installed boundary differs from reviewed source')
+        previous=boundary_source(backup.read_text())
+        legacy=previous.replace('installColumbusBoundary, ignoreRoute','installColumbusBoundary').replace('ignoreRoute(jid, process.env.WHATSAPP_GROUP_JID)','jid !== process.env.WHATSAPP_GROUP_JID')
+        if current not in (backup.read_text(),previous,legacy):raise RuntimeError('Installed boundary differs from reviewed source')
         path.write_text(expected);return True
     expected=patched_source(current)
     with backup.open('x') as output:output.write(current)
