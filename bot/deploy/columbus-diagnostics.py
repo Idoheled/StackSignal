@@ -17,7 +17,8 @@ for marker in ('delivery-source','reliability-source'):
 with sqlite3.connect((base/'columbus.sqlite').as_uri()+'?mode=ro',uri=True) as db:
  report['heartbeat']=dict(zip(('connected','heartbeat_at'),db.execute('select connected,heartbeat_at from runtime_state where singleton=1').fetchone()))
  if db.execute("select 1 from sqlite_master where name='session_state'").fetchone():
-  report['session']=dict(zip(('disconnect_code','activity_at','activity_error'),db.execute('select disconnect_code,activity_at,activity_error from session_state where singleton=1').fetchone()))
+  cursor=db.execute('select * from session_state where singleton=1')
+  report['session']=dict(zip([col[0] for col in cursor.description],cursor.fetchone()))
  report['questions']=[dict(zip(['status','created_at','error_code'],row)) for row in db.execute('select status,created_at,error_code from questions order by created_at desc limit 15')]
  recovery=base/'recovery-2026-12-06/announcement.json'
  if recovery.exists():

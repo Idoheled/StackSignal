@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 
-RUNTIME_FILES = ('bot/columbus-runtime.mjs', 'bot/session-activity.mjs', 'bot/operations.mjs', 'bot/deploy/whatsapp-watchdog.py')
+RUNTIME_FILES = ('bot/columbus-runtime.mjs', 'bot/columbus-policy.mjs', 'bot/session-activity.mjs', 'bot/operations.mjs', 'bot/deploy/whatsapp-watchdog.py')
 UNITS = ('stacksignal-whatsapp-watchdog.service', 'stacksignal-whatsapp-watchdog.timer')
 
 
@@ -60,10 +60,12 @@ def main():
             now = int(time.time() * 1000)
             if (state.get('connected') == 1 and 0 <= now - state.get('heartbeat_at', 0) <= 120000
                     and state.get('heartbeat_at', 0) >= since and state.get('activity_at', 0) >= since
-                    and 0 <= now - state.get('activity_at', 0) <= 120000 and state.get('activity_error') == 0):
+                    and 0 <= now - state.get('activity_at', 0) <= 120000 and state.get('activity_error') == 0
+                    and state.get('receive_ready') == 1):
                 return state
             time.sleep(3)
-        raise RuntimeError('Connection/activity verification failed')
+        report['runtime_state'] = state
+        raise RuntimeError('Connection/activity/incoming queue verification failed')
 
     def held_digest():
         with sqlite3.connect((base / 'deliveries.sqlite').as_uri() + '?mode=ro', uri=True) as db:
@@ -124,7 +126,7 @@ def main():
             if name.endswith('.mjs'):
                 command(['/opt/node/bin/node', '--check', str(source / name)])
             dest = runtime / name; save(dest); dest.write_bytes((source / name).read_bytes()); dest.chmod(0o644)
-        for name in RUNTIME_FILES[:3]:
+        for name in (name for name in RUNTIME_FILES if name.endswith('.mjs')):
             dest = plugin_root / 'stacksignal' / name; save(dest); dest.write_bytes((source / name).read_bytes())
             os.chown(dest, user.pw_uid, user.pw_gid); dest.chmod(0o644)
         for name in UNITS:
@@ -133,6 +135,9 @@ def main():
         started = int(time.time() * 1000)
         command(['systemctl', 'start', 'stacksignal-openclaw', 'stacksignal-bot'])
         report['stage'] = 'verify_activity'; report['runtime_state'] = wait_ready(started)
+        with sqlite3.connect((base / 'columbus.sqlite').as_uri() + '?mode=ro', uri=True) as db:
+            report['receive_counters'] = [dict(zip(('code', 'n', 'last_seen'), row))
+                for row in db.execute('select code,n,last_seen from receive_counters order by code')]
         report['stage'] = 'verify_model_and_catalog'
         smoke_env = {k: env[k] for k in ('WHATSAPP_WEBHOOK_SECRET', 'WHATSAPP_APP_ORIGIN', 'OLLAMA_MODEL') if k in env}
         smoke = json.loads(command(run_as + ['/opt/node/bin/node', str(source / 'bot/deploy/columbus-answer-smoke.mjs')], timeout=400, env=smoke_env))

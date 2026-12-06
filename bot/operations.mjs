@@ -35,7 +35,7 @@ export function runtimeStatus(base,{now=Date.now()}={}){
  const path=join(base,'columbus.sqlite');
  if(existsSync(path)){const db=new DatabaseSync(path,{readOnly:true});try{
   if(db.prepare("select 1 from sqlite_master where name='runtime_state'").get()){const row=db.prepare('select connected,heartbeat_at from runtime_state where singleton=1').get();if(row){out.connected=row.connected===1;out.heartbeat_at=row.heartbeat_at;}}
-  if(db.prepare("select 1 from sqlite_master where name='session_state'").get())out.session=db.prepare('select disconnect_code,activity_at,activity_error from session_state where singleton=1').get();
+  if(db.prepare("select 1 from sqlite_master where name='session_state'").get()){const {singleton,...session}=db.prepare('select * from session_state where singleton=1').get()||{};out.session=session;}
   if(db.prepare("select 1 from sqlite_master where name='receive_counters'").get())out.receive=db.prepare('select code,n,last_seen from receive_counters order by code limit 32').all();
   out.questions=db.prepare("select sum(case when status='sent' and created_at>? then 1 else 0 end) answered_24h,sum(case when status='failed' and created_at>? then 1 else 0 end) failed_1h,sum(case when status='uncertain' then 1 else 0 end) uncertain,sum(case when status in ('accepted','sending') and created_at<? then 1 else 0 end) stuck,sum(case when status='busy' and created_at>? then 1 else 0 end) busy_1h,sum(case when status='rate_limited' and created_at>? then 1 else 0 end) rate_limited_1h from questions").get(now-86400000,now-3600000,now-240000,now-3600000,now-3600000);
  }finally{db.close();}}
@@ -51,8 +51,8 @@ export function deliveryReady(base,{now=Date.now()}={}){
   const row=db.prepare('select connected,heartbeat_at from runtime_state where singleton=1').get();
   if(!(row?.connected===1&&Number.isSafeInteger(row.heartbeat_at)&&row.heartbeat_at<=now+5000&&now-row.heartbeat_at<=120000))return false;
   if(db.prepare("select 1 from sqlite_master where name='session_state'").get()){
-   const session=db.prepare('select activity_at,activity_error from session_state where singleton=1').get();
-   return session?.activity_error===0&&Number.isSafeInteger(session.activity_at)&&session.activity_at<=now+5000&&now-session.activity_at<=86400000;
+   const session=db.prepare('select * from session_state where singleton=1').get();
+   return session?.activity_error===0&&Number.isSafeInteger(session.activity_at)&&session.activity_at<=now+5000&&now-session.activity_at<=86400000&&(!('receive_ready' in session)||session.receive_ready===1);
   }
   return true;
  }catch{return false;}finally{db?.close();}

@@ -46,6 +46,13 @@ class Recovery(unittest.TestCase):
         heartbeat['heartbeat_at'] = 99999000
         self.assertEqual(self.decision({'unhealthy_since': 9000}, heartbeat, now=100000)[0], 'restart')
 
+    def test_active_socket_with_blocked_receive_queue_is_not_healthy(self):
+        heartbeat = {'connected': 1, 'heartbeat_at': 9999000, 'activity_at': 9999000, 'activity_error': 0, 'receive_ready': 0}
+        self.assertEqual(self.decision(heartbeat=heartbeat)[0], 'connection_grace')
+        self.assertEqual(self.decision({'unhealthy_since': 9000}, heartbeat)[0], 'restart')
+        heartbeat['receive_ready'] = 1
+        self.assertEqual(self.decision(heartbeat=heartbeat)[0], 'healthy')
+
 
 if __name__ == '__main__':
     unittest.main()
