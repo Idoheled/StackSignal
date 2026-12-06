@@ -84,3 +84,10 @@ Browser checks should also pass on a supported runner. Keep secrets out of argv/
 ## Saved discovery preferences
 
 Administrator mode and limits are stored in Supabase `ss_settings`, not the frontend bundle. Worker/collector redeployment does not run seed imports, bootstrap accounts or migrations, and preserves the saved Apply/Compare/Off selection. GitHub deployment retains runtime secrets and does not reset the persistent attempt ledger. Fresh independent installations remain opt-in with provider budgets at zero. Never rerun the team seed import to change live discovery preferences.
+
+
+## 0.4.2 rollout boundaries
+
+Deploy the website through the normal tested `dev` → `main` release. Separately deploy the collector source and its relative dependencies with its existing custom cron-secret authentication (`verify_jwt=false`); no schema migration is required. Verify a natural collection cycle and the previously failed arXiv job before claiming backend recovery.
+
+The existing Oracle VM needs the reviewed `delivery_recovery` operation from the exact merged `dev` SHA. It preserves paired identity, routing, history restrictions, secrets and uncertain delivery records while installing the connection gate and live Web revision adapter. Never rerun the original host bootstrap or clear credentials to address a retired Web client revision. Record the encrypted report result, fresh connected heartbeat and confirmed provider receipt in the deployment checkpoint. Frontend release success does not prove VM or collector rollout.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Refresh the README banner and document connection readiness, provider-version recovery, collector rollout boundaries and the dependency maintenance checkpoint.
+
 - Enrich arXiv PDF references through their public HTML abstracts while preserving the original link identity; reject binary PDF responses before text ingestion.
 - Keep new-link and incident notifications queued while the WhatsApp listener is disconnected or stale; recheck after generation and reuse the prepared message after reconnecting. Preserve uncertain sends for reconciliation.
 

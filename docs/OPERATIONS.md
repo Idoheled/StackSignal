@@ -1,5 +1,13 @@
-# StackSignal operations checkpoint — October 11, 2026
+# StackSignal operations checkpoints
 
+
+## December 6, 2026 — Columbus recovery and release 0.4.2
+
+The release includes connection-aware notification queuing, a live WhatsApp Web revision adapter, the consolidated dependency update and arXiv abstract extraction. See [incident review](INCIDENT_REVIEW_2026-12-06.md) for the cause, preserved delivery holds and verification limits.
+
+Collector **version 38** was deployed from merged source `e9affcade553812f9bed917dfe38fd3337d8ee7a`, preserving custom cron-secret authentication and all schedules. The 11:00 UTC natural collection/review/evaluation cycle succeeded. The single failed arXiv job completed, preserving its original URL and capturing clean abstract input; failed jobs, watch errors and overdue watches were zero. Dispatcher and platform-context remain at version 5. No database migration, import or historical review was repeated.
+
+VM and website promotion evidence will be recorded after their separate verification gates complete.
 
 ## Free-plan backend efficiency — November 22, 2026
 

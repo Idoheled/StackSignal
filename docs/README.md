@@ -4,6 +4,8 @@
 
 Start with the purpose and your role, then follow the system into the source. These guides describe the implemented product; optional integrations and unverified operating limits are called out explicitly.
 
+The 0.4.2 maintenance release covers Columbus connection recovery, dependency updates and arXiv extraction. Start with the [December 6 incident review](INCIDENT_REVIEW_2026-12-06.md) for the failure timeline and the [operations checkpoint](OPERATIONS.md) for separately verified runtime deployments.
+
 ## Choose a reading path
 
 | Goal | Read in this order |

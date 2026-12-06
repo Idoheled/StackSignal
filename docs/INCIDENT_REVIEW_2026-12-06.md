@@ -1,0 +1,34 @@
+# Columbus delivery interruption — December 1–6, 2026
+
+## Impact and evidence
+
+The last confirmed content alert before the interruption reached the provider at **December 1, 00:16:02 UTC / 02:16:02 Israel**. Discovery, review and the minute dispatcher continued; the WhatsApp listener stopped reconnecting inside an otherwise running OpenClaw service. Ollama remained healthy. No paired identity reset was necessary.
+
+At the initial December 6 checkpoint, PostgreSQL held 1,231 confirmed content notifications and 215 delivery holds requiring attention. The VM ledger held 1,290 confirmed sends and 223 uncertain records, including operational events. These are different ledgers/scopes, not contradictory totals. Historical records were preserved and no uncertain send was automatically replayed.
+
+The first guarded restart installed the queue protection but did **not** restore WhatsApp. Its encrypted report showed `running=true`, `connected=false`, and registered credentials. This distinguishes a live process from a usable channel.
+
+## Cause and correction
+
+The pinned WhatsApp package called Baileys `fetchLatestBaileysVersion()`, which reads a repository constant. WhatsApp retired the advertised revision around November 30–December 1. The upstream [Baileys report](https://github.com/WhiskeySockets/Baileys/issues/2943) and [OpenClaw release correction](https://docs.openclaw.ai/releases/2026.12.1) describe the same reconnect failure. A restart alone reused the rejected revision.
+
+The correction obtains the live WhatsApp Web revision through `fetchLatestWaWebVersion()`, bounded to ten seconds. It rejects malformed responses and stale fallback versions. The original socket source hash is checked before applying the change; only recognized prior StackSignal adapters can upgrade. The fixed-group pre-decryption filter, disabled history and tools, local Qwen model, pairing and routing remain unchanged.
+
+The delivery worker now requires a connected heartbeat no older than two minutes before claiming work and again after generation. A disconnect keeps the same event queued, retaining any prepared summary without consuming retry attempts. A failure after transport starts still creates an uncertain hold; readiness is not an exactly-once delivery guarantee.
+
+## Separate collection defect
+
+One arXiv URL used an extensionless `/pdf/` path. The collector treated its binary response as text, and its job exhausted retries with a database-write failure. Version 38 fetches the HTML abstract for recognized arXiv PDF links, preserving the original stored URL, and rejects PDF content before text ingestion. An unavailable alternate abstract does not prove the original link is dead.
+
+Only the identified failed job was retried. The **11:00 UTC December 6** natural cycle completed it: the original URL remained intact and 1,068 characters of clean public input were captured. Collection, evaluation and internal review succeeded; all 89 active watches had no errors or overdue scans, and failed jobs were zero at that checkpoint. Future-dated pending jobs are normal scheduling.
+
+## Validation and operating limits
+
+- Queue tests cover disconnection before claim, disconnection during generation, persistence, reconnect and a single delivery of the retained event.
+- Version tests cover the live revision, stale fallback, malformed response and timeout; adapter checks cover original provenance, prior-boundary upgrade, idempotence and drift rejection.
+- The dependency update resolves the ten pending Dependabot proposals as one compatible set. The reviewed lockfile passes audit with zero advisories, peer checks, types, application/bot/database tests, build, client-boundary checks and the CI browser suite.
+- The existing optional ESLint backlog remains 202 errors and 15 warnings, unchanged from the prior baseline. It is not represented as a clean check.
+- WhatsApp history collection remains disabled. The delivery investigation uses private durable receipts and aggregate runtime state; it does not export conversations.
+- The 215 historical content holds are intentionally preserved. Reconcile them against confirmed provider/group evidence before any individual replay.
+
+The authoritative live rollout evidence is recorded in [Operations](OPERATIONS.md). A source merge, successful maintenance process, public liveness endpoint or old test receipt alone does not establish current delivery health.

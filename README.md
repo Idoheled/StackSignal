@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/stacksignal-banner.svg" alt="StackSignal — engineering intelligence, from silicon to tokens" width="100%" />
+  <img src="docs/assets/stacksignal-banner.png" alt="StackSignal — engineering intelligence, from silicon to tokens" width="100%" />
 </p>
 
 <p align="center">
@@ -24,6 +24,12 @@
 
 ---
 
+## Release 0.4.2 — reliable discovery delivery
+
+Columbus now checks a fresh WhatsApp connection before claiming a notification and again after generating its summary. A disconnected listener keeps the same event queued; reconnecting resumes delivery with the prepared message. A bounded live WhatsApp Web revision lookup avoids the retired client revision that broke reconnects on December 1. An uncertain transport result remains held for reconciliation to avoid duplicate broadcasts.
+
+This release also updates the application and build dependencies as one tested set, and reads arXiv PDF references through their HTML abstracts while preserving the original link. See the [changelog](CHANGELOG.md), [incident review](docs/INCIDENT_REVIEW_2026-12-06.md) and [deployment checkpoints](docs/OPERATIONS.md).
+
 ## Why StackSignal exists
 
 An AI infrastructure team works across hardware, lossless networking, Kubernetes, GPU scheduling, model serving and organizational traffic controls. A firmware change, an operator release or a new cache-routing technique can matter as much as a new model. Keeping up means following many publishers and projects while preserving the context that makes each discovery useful.
@@ -45,6 +51,7 @@ Discovery combines explicit source watches with public feeds, repository searche
 | **Decide** | Read the original; mark a suggestion helpful or not relevant; keep personal read state |
 | **Keep** | Save a link in nested shared folders; search saved titles across the whole library or a folder subtree |
 | **Collaborate** | Add team-visible comments and replies, or an author-private note |
+| **Stay informed** | Columbus shares newly discovered, first-reviewed useful links and followed releases in the StackSignal WhatsApp group |
 | **Improve coverage** | Submit a missed public link; administrators tune watches, priorities, queries and the technical profile |
 
 Administrators and maintainers curate content. Read-only members browse and read it. See the [role matrix](docs/ONBOARDING.md#roles-and-permissions) before inviting colleagues.
@@ -92,6 +99,7 @@ The website and collector run independently. Collection continues while the team
 | **Supabase Edge Function + Cron** | Scheduled fetching, extraction, normalization, relevance and retry/deferral |
 | **Tavily Search API** | Public internet discovery from saved technical queries; excerpts retain search provenance |
 | **Gemini Flash Latest** | New-link public-excerpt judgments, exact evidence validation and reviewed-only suggestion admission |
+| **Oracle ARM + OpenClaw + Ollama** | Fixed-group Columbus alerts and questions, local Qwen inference, durable delivery receipts and connection-aware queues |
 | **GitHub Actions** | Types, policy tests, browser checks, verified build deployment and live smoke checks |
 
 Read the [architecture](docs/ARCHITECTURE.md) for request paths, data relationships and trust boundaries, and the [design decisions](docs/DESIGN.md) for the reasoning behind them.
@@ -108,7 +116,7 @@ StackSignal has several complementary discovery lanes:
 
 Ranking uses concrete technical terms, topic priorities, administrator interests, release signals and bounded feedback. Cards explain the match; scores express **relevance**, not truth or production readiness. There is no mandatory LLM in the default collection path. Read [how discovery and scoring work](docs/DISCOVERY.md) for the exact rules, a worked example, personalization and known limits.
 
-The five-minute collector tick handles due queued work. Individual watches have their own intervals, and source outages or provider quotas can delay results. The feed updates inside StackSignal. Optional WhatsApp group alerts add newly discovered, first-reviewed links and followed releases through a signed outbox, OpenClaw and local Ollama. Historical links are excluded. Columbus / קולומבוס / קולמבוס answers prefixed questions only in the StackSignal group. The current local model answers in English; Hebrew prefixes include language guidance. Quote an alert or explicitly reference the latest article for article context. See [registration](docs/WHATSAPP_REGISTRATION.md), [bot operations](docs/WHATSAPP_SETUP.md) and the [rollout checkpoint](docs/WHATSAPP_PROGRESS.md). Registration does not automatically change WhatsApp membership. See [how the feed works](docs/PRODUCT.md#the-five-feed-views).
+The five-minute collector tick handles due queued work. Individual watches have their own intervals, and source outages or provider quotas can delay results. The feed updates inside StackSignal. Optional WhatsApp group alerts add newly discovered, first-reviewed links and followed releases through a signed outbox, OpenClaw and local Ollama. Historical links are excluded. Alerts are event-driven: a quiet interval can mean no newly approved eligible content, while Admin → Dashboard distinguishes that from delayed delivery or a disconnected listener. Columbus / קולומבוס / קולמבוס answers prefixed questions only in the StackSignal group. The current local model answers in English; Hebrew prefixes include language guidance. Quote an alert or explicitly reference the latest article for article context. See [registration](docs/WHATSAPP_REGISTRATION.md), [bot operations](docs/WHATSAPP_SETUP.md) and the [rollout checkpoint](docs/WHATSAPP_PROGRESS.md). Registration does not automatically change WhatsApp membership. See [how the feed works](docs/PRODUCT.md#the-five-feed-views).
 
 ## Guiding principles and guardrails
 

@@ -1,4 +1,10 @@
-# WhatsApp rollout checkpoint
+# WhatsApp rollout checkpoints
+
+## December 6, 2026 — connection recovery
+
+Release 0.4.2 addresses the December 1 Web-client-version rejection and protects queued notifications while the listener is disconnected. The existing paired identity, fixed group, Qwen model and uncertain delivery holds are preserved. Consult the [incident review](INCIDENT_REVIEW_2026-12-06.md) and [current deployment evidence](OPERATIONS.md); the October receipts below are historical.
+
+## October 2026 — historical rollout
 
 **Columbus receives fresh phone-originated questions, confirmed by the owner.
 The v0.3.2 correction keeps identity answers grounded, removes unrelated article

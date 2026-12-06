@@ -36,3 +36,10 @@ Also check real iPhone/Safari and Android/Chrome: rotate with details open, focu
 - Keep secrets, private exports, raw chats and provider tokens out of source/tests/logs. `.env.example` contains placeholders only.
 
 The managed authoring workspace may prohibit local browser automation. There, run static/build checks and use GitHub-hosted browser CI; do not install a local browser as a workaround. Claim browser validation only after the runner actually passes.
+
+
+## Dependency maintenance checkpoint (December 6, 2026)
+
+The 0.4.2 lockfile updates Next/React/Vinext, Cloudflare/Vite, forms, Zod and development tooling together. `pnpm audit` reports zero advisories and `pnpm peers check` reports no issues for the reviewed lockfile. Keep React, React DOM and React Server DOM versions aligned with Vinext's peer requirements. The narrow minimum-release-age exception and transitive overrides are documented in [Security](SECURITY.md); do not replace them with blanket advisory suppression.
+
+CI remains the required types, policy/database/collector/bot tests, three-engine browser checks, build and client-boundary gate. The optional ESLint command has 202 errors and 15 warnings on both the prior baseline and updated dependencies; this release does not claim a clean lint result.
