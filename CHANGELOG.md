@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-06
+
+- Prevent Columbus from answering its own operational notices: persist outgoing stanza IDs before transmission, suppress their echoes, and retain linked-phone questions.
+- Refresh linked-device activity briefly on connection and every six hours, without posting keepalive messages or enabling chat history.
+- Recover abandoned WhatsApp listeners with a bounded systemd watchdog; explicit logout, forbidden and replaced-session responses require owner action.
+- Record fixed model-failure classes and add a reversible, exact-SHA reliability deployment with live activity, model/catalog, echo and restart checks.
+
 ## [0.4.2] - 2026-12-06
 
 - Fix Columbus reconnects after WhatsApp retired the pinned Web client revision: use a bounded live revision lookup, preserve the verified group boundary and paired identity, and fail clearly if only a stale fallback is available.

@@ -16,7 +16,7 @@ const receipt = await sendAnnouncementOnce({
   // The guarded recovery validates the unchanged, previously verified fixed target.
   destination: { paired: true, group_verified: true, group_name: 'StackSignal', group_jid: target },
   deliver: () => sendWhatsApp([
-    'Columbus connection check — December 6',
+    '🤖 *Columbus · קולומבוס*\n\nConnection check — December 6',
     'The WhatsApp connection has been restored. New eligible discoveries will continue through the normal reviewed-link queue.',
     'https://stacksignal.stacksignal-idoheled.workers.dev',
   ].join('\n\n'), { target, executable: '/opt/node/bin/openclaw' }),

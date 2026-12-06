@@ -200,3 +200,8 @@ reset evaluation quotas as an investigation shortcut.
 
 See [the October 20–21 incident review](INCIDENT_REVIEW_2026-10-21.md) for the
 initial investigation, evidence limits and release verification.
+
+
+### Listener recovery and device activity
+
+The systemd process state is insufficient for WhatsApp health: OpenClaw can abandon a listener after exhausting reconnects. The 0.4.3 host watchdog uses SQLite heartbeats and session activity, with bounded restarts and terminal-disconnect protection. See [WhatsApp session reliability](WHATSAPP_SETUP.md#session-reliability-043). Activity protocol success and the linked-device expiry warning are separate checks. The admin health dashboard remains the independent incident surface if WhatsApp itself is unavailable.

@@ -13,6 +13,11 @@ needles=['columbus_group_boundary_ready','failed to decrypt message','error in h
 report={'status':'ready','log_counts':{s:log.lower().count(s.lower()) for s in needles},'runtime_sha':Path('/etc/stacksignal/runtime-source').read_text().strip()}
 with sqlite3.connect((base/'columbus.sqlite').as_uri()+'?mode=ro',uri=True) as db:
  report['questions']=[dict(zip(['status','created_at','error_code'],row)) for row in db.execute('select status,created_at,error_code from questions order by created_at desc limit 15')]
+ recovery=base/'recovery-2026-12-06/announcement.json'
+ if recovery.exists():
+  receipt=json.loads(recovery.read_text())
+  row=db.execute('select status,created_at,error_code from questions where id=?',(receipt.get('message_id'),)).fetchone()
+  report['recovery_announcement_echo']={'matched_question':bool(row),'sent_at':receipt.get('sent_at'),'question':dict(zip(['status','created_at','error_code'],row)) if row else None}
  if db.execute("select 1 from sqlite_master where name='receive_counters'").fetchone():
   report['receive_counters']=[dict(zip(['code','n','last_seen'],row)) for row in db.execute('select code,n,last_seen from receive_counters order by code')]
 creds=json.loads((base/'openclaw/credentials/whatsapp/default/creds.json').read_text())

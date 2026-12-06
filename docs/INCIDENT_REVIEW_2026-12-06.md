@@ -36,3 +36,12 @@ Only the identified failed job was retried. The **11:00 UTC December 6** natural
 - The 215 historical content holds are intentionally preserved. Reconcile them against confirmed provider/group evidence before any individual replay.
 
 The authoritative live rollout evidence is recorded in [Operations](OPERATIONS.md). A source merge, successful maintenance process, public liveness endpoint or old test receipt alone does not establish current delivery health.
+
+
+## Follow-up: operational notice treated as a question
+
+The recovery announcement began with `Columbus connection check`, matching the ordinary question prefix. A failed question was recorded at 11:07:31 UTC, matching that send's timing; the owner reported no question preceding the failure notice. The follow-up deployment compares its durable provider receipt directly with the question ID to establish identity, without retrieving chat history.
+
+The fix records outbound IDs before sending and rejects matching echoes before question parsing. This preserves real linked-phone questions, which also carry `fromMe=true`. The recovery announcement now uses the robot signature. A real gateway canary deliberately matches the command prefix and must be recorded as an outbound echo, never a question.
+
+The owner also confirmed that the linked-device inactivity warning remained after reconnect. The client previously announced only unavailable presence. Version 0.4.3 adds a brief standard activity refresh and a bounded listener watchdog. Its rollout report verifies the activity calls, preserved pairing, model/catalog behavior, own-echo suppression, restart recovery and unchanged uncertain-delivery records. The phone UI warning must be checked separately; WhatsApp session policy cannot be overridden by a guarantee.

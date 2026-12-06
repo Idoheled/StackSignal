@@ -240,3 +240,16 @@ Provider references: [OpenClaw WhatsApp](https://docs.openclaw.ai/channels/whats
 The pinned Baileys helper `fetchLatestBaileysVersion()` reads a repository constant; `isLatest: true` does not prove that WhatsApp still accepts it. Version retirement around December 1, 2026 caused reconnect failures while registered credentials and systemd remained healthy. The reviewed adapter now uses `fetchLatestWaWebVersion()` through a ten-second, validated lookup. The patch validates the original package hash and only upgrades recognized StackSignal adapter states. Both group-verification and future pairing helpers use the same lookup.
 
 Do not relink, reset credentials, enable history or broaden group permissions for this failure. Use the scoped existing-host recovery, then verify actual connection and receipt evidence. See [incident review](INCIDENT_REVIEW_2026-12-06.md). The 2026.10.3 runtime pin remains deliberate because the custom pre-decryption boundary is tied to that package; a full OpenClaw upgrade requires revalidating that boundary.
+
+
+### Session reliability (0.4.3)
+
+The gateway records outbound IDs before passing them to the pinned Baileys `sendMessage` API. Echoes are rejected before question parsing, including echoes received before the send promise resolves. Never reject all `fromMe` messages: that also blocks legitimate questions from the owner's linked phone. Bot notices must still use the non-command robot signature.
+
+`session_state` records only disconnect codes and activity timestamps; `outbound_messages` stores IDs/timestamps for seven days, with no message bodies. The original `runtime_state` schema remains unchanged for rollback compatibility. Fixed model error classes distinguish timeout, schema, sentence, language and availability failures without retaining prompts or raw output.
+
+The normal presence API sends `available` briefly and returns to `unavailable`, on connection and every six hours. This can show the account online briefly; it does not send chat messages, fetch history, or change last-seen privacy settings. A successful write proves protocol execution, not the phone UI's expiry status: check Linked devices after rollout. WhatsApp controls revocation; no implementation guarantees indefinite pairing.
+
+`stacksignal-whatsapp-watchdog.timer` checks every minute. A stale/disconnected listener or failed/stale activity refresh gets five minutes to recover; startup gets a separate five-minute grace. Restarts are at least ten minutes apart, capped at three per hour. Codes 401/403/440 stop automatic recovery. A deliberate service stop stays stopped. The watchdog never changes credentials, routes or queues.
+
+Use the guarded `columbus_reliability` maintenance operation for an existing paired fixed-group host. It verifies the exact pinned socket, preserves configuration and uncertain deliveries, backs up code/SQLite, installs the listener and timer, verifies synthetic English answers and the signed catalog, sends one durable operational echo check, reconnects, and rolls back code on failure. A successful group send alone is insufficient: its echo must be observed and absent from the question ledger. Never replay an uncertain check.
