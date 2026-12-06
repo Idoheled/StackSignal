@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Keep new-link and incident notifications queued while the WhatsApp listener is disconnected or stale; recheck after generation and reuse the prepared message after reconnecting. Preserve uncertain sends for reconciliation.
+
 - Diagnose Columbus transport failures without requiring a phone number, with bounded service, queue and connection evidence in the encrypted maintenance report.
 - Update the application, Cloudflare toolchain, React/form libraries and pinned CI actions together; resolve known dependency advisories, including transitive development tooling, while retaining the frozen lockfile and narrowly scoped release-age policy.
 
