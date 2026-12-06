@@ -25,7 +25,8 @@ def decide(state, heartbeat, *, now, service_active, service_age):
         return 'owner_action_required', state
     activity_ok = heartbeat and ('activity_at' not in heartbeat or
         (-5 <= now - heartbeat['activity_at'] / 1000 <= 24 * 3600 and heartbeat.get('activity_error', 0) == 0))
-    if heartbeat and heartbeat.get('connected') == 1 and -5 <= now - heartbeat.get('heartbeat_at', 0) / 1000 <= 120 and activity_ok:
+    receive_ok = heartbeat and heartbeat.get('receive_ready', 1) == 1
+    if heartbeat and heartbeat.get('connected') == 1 and -5 <= now - heartbeat.get('heartbeat_at', 0) / 1000 <= 120 and activity_ok and receive_ok:
         state.pop('unhealthy_since', None)
         return 'healthy', state
     since = state.setdefault('unhealthy_since', now)

@@ -8,7 +8,7 @@ import { platformContext,releaseRequest,formatReleases } from './operations.mjs'
 import { refreshSessionActivity } from './session-activity.mjs';
 import { readBoundedBody } from '../supabase/functions/_shared/whatsapp-protocol.ts';
 
-const receiveCodes=new Set(['frame_group','frame_self_group','frame_blocked','unrecognized_group_sender','blocked_ack_sent','blocked_ack_failed','self_other_recipient','self_unrouted','upsert_notify','upsert_append','upsert_other','invalid_id','nonlive_upsert','stale_timestamp','ciphertext_stub','nontext','unmatched_prefix','question_accepted','own_outbound']);
+const receiveCodes=new Set(['frame_group','frame_self_group','frame_blocked','unrecognized_group_sender','blocked_ack_sent','blocked_ack_failed','self_other_recipient','self_unrouted','upsert_notify','upsert_append','upsert_other','invalid_id','nonlive_upsert','stale_timestamp','ciphertext_stub','nontext','unmatched_prefix','question_accepted','own_outbound','frame_status','status_ack_sent','status_ack_failed','offline_complete']);
 const signature='🤖 *Columbus · קולומבוס*\n\n';
 // The installed 4B model failed isolated Hebrew identity/technical checks.
 // Reassess with a reviewed bilingual audit before changing this policy.
@@ -110,6 +110,7 @@ export class ColumbusLedger {
       CREATE TABLE IF NOT EXISTS outbound_messages(id TEXT PRIMARY KEY,created_at INTEGER NOT NULL,echo_at INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS notices(sender_hash TEXT PRIMARY KEY,created_at INTEGER NOT NULL);`);
     if(!this.db.prepare('PRAGMA table_info(questions)').all().some(c=>c.name==='error_code'))this.db.exec('ALTER TABLE questions ADD COLUMN error_code TEXT');
+    if(!this.db.prepare('PRAGMA table_info(session_state)').all().some(c=>c.name==='receive_ready'))this.db.exec('ALTER TABLE session_state ADD COLUMN receive_ready INTEGER NOT NULL DEFAULT 0');
   }
   accept(item, now=Date.now()) {
     const sender=createHash('sha256').update(item.sender).digest('hex');
@@ -130,6 +131,7 @@ export class ColumbusLedger {
   heartbeat(connected,now=Date.now()) {this.db.prepare('INSERT INTO runtime_state(singleton,connected,heartbeat_at) VALUES(1,?,?) ON CONFLICT(singleton) DO UPDATE SET connected=excluded.connected,heartbeat_at=excluded.heartbeat_at').run(connected?1:0,now);if(connected)this.db.prepare('UPDATE session_state SET disconnect_code=NULL WHERE singleton=1').run();}
   disconnected(code) {this.db.prepare('UPDATE session_state SET disconnect_code=? WHERE singleton=1').run(Number.isInteger(code)&&code>=400&&code<=599?code:null);}
   activity(ok,now=Date.now()) {this.db.prepare('UPDATE session_state SET activity_at=CASE WHEN ? THEN ? ELSE activity_at END,activity_error=? WHERE singleton=1').run(ok?1:0,now,ok?0:1);}
+  receiveReady(ready) {this.db.prepare('UPDATE session_state SET receive_ready=? WHERE singleton=1').run(ready?1:0);}
   outbound(id,now=Date.now()) {
     if(typeof id!=='string'||!/^[A-Za-z0-9_-]{8,128}$/.test(id))throw Error('Invalid outbound message ID');
     this.db.prepare('INSERT OR IGNORE INTO outbound_messages(id,created_at) VALUES(?,?)').run(id,now);
@@ -174,6 +176,7 @@ export function installColumbusBoundary(sock, { target=process.env.WHATSAPP_GROU
   };
   const finishClose=()=>{if(closing&&!busy&&!notices&&!closed){closed=true;ledger.close();}};
   ledger.heartbeat(false);
+  ledger.receiveReady(false);
   let activityBusy=false;
   const refreshActivity=()=>{
     if(closing||!connected||activityBusy)return;
@@ -223,8 +226,11 @@ export function installColumbusBoundary(sock, { target=process.env.WHATSAPP_GROU
     }
   });
   sock.ev.on('connection.update',update=>{
+    if(closing)return;
+    if(update.receivedPendingNotifications===true){ledger.receiveReady(true);ledger.receive('offline_complete');}
+    if(update.receivedPendingNotifications===false)ledger.receiveReady(false);
     if(update.connection==='open'){connected=true;ledger.heartbeat(true);refreshActivity();}
-    if(update.connection==='close'){connected=false;closing=true;clearInterval(heartbeat);clearInterval(activityTimer);ledger.heartbeat(false);ledger.disconnected(update.lastDisconnect?.error?.output?.statusCode);finishClose();}
+    if(update.connection==='close'){connected=false;closing=true;clearInterval(heartbeat);clearInterval(activityTimer);ledger.heartbeat(false);ledger.receiveReady(false);ledger.disconnected(update.lastDisconnect?.error?.output?.statusCode);finishClose();}
   });
   console.log(JSON.stringify({event:'columbus_group_boundary_ready',direct_messages:false,history:false,tools:false}));
 }

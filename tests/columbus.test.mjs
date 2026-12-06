@@ -30,7 +30,8 @@ test('notification readiness requires a successful server activity probe once se
  const root=mkdtempSync(join(tmpdir(),'columbus-readiness-')),ledger=new ColumbusLedger(join(root,'columbus.sqlite'));
  try{
   ledger.heartbeat(true,now);assert.equal(deliveryReady(root,{now}),false);
-  ledger.activity(true,now);assert.equal(deliveryReady(root,{now}),true);
+  ledger.activity(true,now);assert.equal(deliveryReady(root,{now}),false,'an open, active connection can still have a blocked incoming queue');
+  ledger.receiveReady(true);assert.equal(deliveryReady(root,{now}),true);
   ledger.activity(false,now);assert.equal(deliveryReady(root,{now}),false);
   ledger.activity(true,now-86400001);assert.equal(deliveryReady(root,{now}),false);
   ledger.activity(true,now+10000);assert.equal(deliveryReady(root,{now}),false);
@@ -132,13 +133,43 @@ test('blocked packets are acknowledged without reading ciphertext, so filtering 
  sock.ws.emit('CB:message',{tag:'message',attrs,get content(){throw Error('Private ciphertext read');},get message(){throw Error('Private body read');}});
  await new Promise(setImmediate);
  assert.equal(sock.calls.length,0);assert.equal(sock.acks.length,1);
- assert.deepEqual(sock.acks[0],{node:{tag:'message',attrs},code:500});
+ assert.deepEqual(sock.acks[0],{node:{tag:'message',attrs},code:undefined});
  assert(codes.includes('frame_blocked'));assert(codes.includes('blocked_ack_sent'));
  const frame={attrs:{from:target},content:[]};sock.ws.emit('CB:message',frame);assert.equal(sock.calls[0],frame);
  sock.sendMessageAck=async()=>{throw Error('Transport unavailable');};
  sock.ws.emit('CB:message',{attrs,get content(){throw Error('Private ciphertext read');}});await new Promise(setImmediate);
  assert(codes.includes('blocked_ack_failed'));assert.equal(sock.calls.length,1);
  const missing=socket();delete missing.sendMessageAck;assert.throws(()=>restrictSocket(missing,target),/acknowledgement API/);
+});
+test('ignored messages and live/offline status envelopes release delivery without reading any content',async()=>{
+ const sock=socket(),codes=[];restrictSocket(sock,target,code=>codes.push(code));
+ const blocked={attrs:{id:'BLOCKED123',from:'status@broadcast',type:'media',offline:'true'},get content(){throw Error('Status content accessed');}};
+ const group={attrs:{id:'GROUP12345',from:target},content:[]};
+ // Model the server withholding the next packet while a failed ACK is pending.
+ sock.sendMessageAck=async(node,error)=>{assert.equal(error,undefined);assert.equal(node.content,undefined);sock.ws.emit('CB:message',group);};
+ sock.ws.emit('CB:message',blocked);await new Promise(setImmediate);
+ assert.equal(sock.calls.length,1);assert.equal(sock.calls[0],group);
+ for(const offline of [undefined,'true']){
+  sock.ws.emit('CB:status',{tag:'status',attrs:{...blocked.attrs,offline},get content(){throw Error('Status content accessed');}});
+  await new Promise(setImmediate);
+ }
+ assert.equal(sock.calls.length,3);assert.equal(codes.filter(c=>c==='status_ack_sent').length,2);
+ sock.sendMessageAck=async()=>{throw Error('write failed');};sock.ws.emit('CB:status',blocked);await new Promise(setImmediate);
+ assert(codes.includes('status_ack_failed'));
+});
+test('incoming queue readiness resets on each connection and only server completion enables it',()=>{
+ const root=mkdtempSync(join(tmpdir(),'columbus-incoming-')),sock=socket();
+ try{
+  installColumbusBoundary(sock,{target,enabled:true,activatedAt,base:root});
+  assert.equal(runtimeStatus(root).session.receive_ready,0);
+  sock.ev.emit('connection.update',{receivedPendingNotifications:true});
+  assert.equal(runtimeStatus(root).session.receive_ready,1);
+  assert(runtimeStatus(root).receive.some(c=>c.code==='offline_complete'));
+  sock.ev.emit('connection.update',{connection:'close'});
+  assert.equal(runtimeStatus(root).session.receive_ready,0);
+  sock.ev.emit('connection.update',{receivedPendingNotifications:true});
+  assert.equal(runtimeStatus(root).session.receive_ready,0,'late events cannot revive a closed socket');
+ }finally{rmSync(root,{recursive:true,force:true});}
 });
 test('answers use only local Ollama and bounded text, without tools or configurable destinations',async()=>{
  let request;
