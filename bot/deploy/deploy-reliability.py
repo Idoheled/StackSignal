@@ -149,6 +149,18 @@ def main():
         command(['systemctl', 'restart', 'stacksignal-openclaw']); report['runtime_state'] = wait_ready(started)
         command(['systemctl', 'enable', '--now', UNITS[1]])
         command(['systemctl', 'start', UNITS[0]], timeout=110)
+        journal = command(['journalctl', '-u', UNITS[0], '-n', '15', '--no-pager', '-o', 'cat']).decode()
+        watchdog_rows = []
+        for line in journal.splitlines():
+            try:
+                row = json.loads(line)
+                if row.get('event') == 'whatsapp_watchdog':
+                    watchdog_rows.append(row)
+            except (ValueError, AttributeError):
+                pass
+        if not watchdog_rows or watchdog_rows[-1].get('heartbeat_read') is not True or watchdog_rows[-1].get('action') not in ('healthy', 'service_grace'):
+            raise RuntimeError('Sandboxed watchdog verification failed')
+        report['watchdog_verification'] = watchdog_rows[-1]
         if held_digest() != held_before or env_path.read_bytes() != env_bytes or cfg_path.read_bytes() != cfg_bytes:
             raise RuntimeError('Protected state changed')
         report['held_deliveries_preserved'] = held_before['count']

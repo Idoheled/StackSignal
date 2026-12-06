@@ -68,7 +68,7 @@ def main():
     # Save the attempt BEFORE restart, so a killed timer cannot cause a loop.
     temp = state_path.with_suffix('.tmp')
     temp.write_text(json.dumps(state)); temp.replace(state_path)
-    print(json.dumps({'event': 'whatsapp_watchdog', 'action': action}))
+    print(json.dumps({'event': 'whatsapp_watchdog', 'action': action, 'heartbeat_read': bool(heartbeat)}))
     if action == 'restart':
         subprocess.run(['systemctl', 'restart', 'stacksignal-openclaw'], check=True, timeout=90)
 
