@@ -51,7 +51,11 @@ def main():
                     **dict(db.execute('select * from session_state where singleton=1').fetchone())}
 
     def wait_ready(since):
-        for _ in range(40):
+        # A long-blocked account can have thousands of server-held envelopes.
+        # ACK-only draining is real progress; allow a bounded recovery window
+        # before rollback, while still requiring a current connected heartbeat.
+        deadline = time.monotonic() + 600
+        while time.monotonic() < deadline:
             try:
                 state = runtime_state()
             except (sqlite3.Error, TypeError):
@@ -60,7 +64,7 @@ def main():
             now = int(time.time() * 1000)
             if (state.get('connected') == 1 and 0 <= now - state.get('heartbeat_at', 0) <= 120000
                     and state.get('heartbeat_at', 0) >= since and state.get('activity_at', 0) >= since
-                    and 0 <= now - state.get('activity_at', 0) <= 120000 and state.get('activity_error') == 0
+                    and 0 <= now - state.get('activity_at', 0) <= 600000 and state.get('activity_error') == 0
                     and state.get('receive_ready') == 1):
                 return state
             time.sleep(3)
