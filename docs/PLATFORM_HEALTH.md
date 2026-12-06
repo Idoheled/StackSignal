@@ -29,7 +29,7 @@ aggregate bot telemetry; public `/healthz` remains a liveness endpoint.
 | Review heartbeat stale | No fallback/coverage observation in 20 minutes |
 | Daily discovery stale | Enabled discovery lane has no success within 30 hours |
 | Content delivery delayed | Pending more than 15 minutes, missing eligible event, or uncertain send |
-| Paired listener stale | Connected heartbeat absent or older than two minutes |
+| Paired listener unavailable | Connected heartbeat absent/older than two minutes, failed/stale activity, or incoming queue not ready |
 | Question failure | Three generation failures/hour, an uncertain send, or a question stuck over four minutes |
 | Independent VM watchdog | Context API unavailable, or external monitor stale for 20 minutes |
 
@@ -204,4 +204,4 @@ initial investigation, evidence limits and release verification.
 
 ### Listener recovery and device activity
 
-The systemd process state is insufficient for WhatsApp health: OpenClaw can abandon a listener after exhausting reconnects. The 0.4.3 host watchdog uses SQLite heartbeats and session activity, with bounded restarts and terminal-disconnect protection. See [WhatsApp session reliability](WHATSAPP_SETUP.md#session-reliability-043). Activity protocol success and the linked-device expiry warning are separate checks. The admin health dashboard remains the independent incident surface if WhatsApp itself is unavailable.
+The systemd process state is insufficient for WhatsApp health: OpenClaw can abandon a listener after exhausting reconnects, or remain connected with a blocked incoming queue. The 0.4.3 host watchdog uses SQLite heartbeats, session activity and server-confirmed incoming-queue completion, with bounded restarts and terminal-disconnect protection. The external monitor also checks the signed session fields, creating a durable WhatsApp incident even when its heartbeat is fresh. See [WhatsApp session reliability](WHATSAPP_SETUP.md#session-reliability-043). Activity protocol success and the linked-device expiry warning are separate checks. The admin health dashboard remains the independent incident surface if WhatsApp itself is unavailable.
