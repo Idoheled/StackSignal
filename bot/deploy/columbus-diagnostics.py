@@ -11,7 +11,13 @@ base=Path('/var/lib/stacksignal-bot')
 log=subprocess.run(['journalctl','-u','stacksignal-openclaw','--since','2 hours ago','--no-pager','-o','cat'],capture_output=True,text=True,timeout=20).stdout
 needles=['columbus_group_boundary_ready','failed to decrypt message','error in handling message','processing message','History sync is disabled','Connection is now AwaitingInitialSync','connection closed','bad mac','No session record','Key used already','receipient present, but msg not from me','No participant in group message']
 report={'status':'ready','log_counts':{s:log.lower().count(s.lower()) for s in needles},'runtime_sha':Path('/etc/stacksignal/runtime-source').read_text().strip()}
+for marker in ('delivery-source','reliability-source'):
+ path=Path('/etc/stacksignal')/marker
+ if path.exists():report[marker.replace('-','_')]=path.read_text().strip()
 with sqlite3.connect((base/'columbus.sqlite').as_uri()+'?mode=ro',uri=True) as db:
+ report['heartbeat']=dict(zip(('connected','heartbeat_at'),db.execute('select connected,heartbeat_at from runtime_state where singleton=1').fetchone()))
+ if db.execute("select 1 from sqlite_master where name='session_state'").fetchone():
+  report['session']=dict(zip(('disconnect_code','activity_at','activity_error'),db.execute('select disconnect_code,activity_at,activity_error from session_state where singleton=1').fetchone()))
  report['questions']=[dict(zip(['status','created_at','error_code'],row)) for row in db.execute('select status,created_at,error_code from questions order by created_at desc limit 15')]
  recovery=base/'recovery-2026-12-06/announcement.json'
  if recovery.exists():
@@ -24,6 +30,9 @@ creds=json.loads((base/'openclaw/credentials/whatsapp/default/creds.json').read_
 report['identity']={'registered':bool(creds.get('registered')),'has_id':bool(creds.get('me',{}).get('id')),'has_lid':bool(creds.get('me',{}).get('lid'))}
 report['services']={name:subprocess.run(['systemctl','is-active','--quiet',name]).returncode==0 for name in ('stacksignal-openclaw','stacksignal-bot','ollama','caddy')}
 report['service_state']=subprocess.run(['systemctl','show','stacksignal-openclaw','--property=ActiveState,SubState,Result,ExecMainStatus,NRestarts,ActiveEnterTimestamp,MemoryCurrent'],capture_output=True,text=True,timeout=10).stdout.splitlines()
+report['watchdog_timer_active']=subprocess.run(['systemctl','is-active','--quiet','stacksignal-whatsapp-watchdog.timer']).returncode==0
+watchdog_log=subprocess.run(['journalctl','-u','stacksignal-whatsapp-watchdog','--since','15 minutes ago','--no-pager','-o','cat','-n','50'],capture_output=True,text=True,timeout=10).stdout
+report['watchdog_actions']=re.findall(r'"action": "(healthy|service_grace|connection_grace|clock_changed|owner_action_required|retry_limited|restart)"',watchdog_log)
 with sqlite3.connect((base/'deliveries.sqlite').as_uri()+'?mode=ro',uri=True) as db:
  report['delivery_counts']=[dict(zip(['phase','count','oldest_update','newest_update'],row)) for row in db.execute('select phase,count(*),min(updated_at),max(updated_at) from deliveries group by phase')]
  report['uncertain_attempts']=[dict(zip(['attempts','count'],row)) for row in db.execute("select attempts,count(*) from deliveries where phase='uncertain' group by attempts")]

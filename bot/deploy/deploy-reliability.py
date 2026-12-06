@@ -50,10 +50,16 @@ def main():
             return {**dict(db.execute('select * from runtime_state where singleton=1').fetchone()),
                     **dict(db.execute('select * from session_state where singleton=1').fetchone())}
 
-    def wait_ready():
+    def wait_ready(since):
         for _ in range(40):
-            state = runtime_state(); now = int(time.time() * 1000)
+            try:
+                state = runtime_state()
+            except (sqlite3.Error, TypeError):
+                # The new listener creates its additive session table on start.
+                state = {}
+            now = int(time.time() * 1000)
             if (state.get('connected') == 1 and 0 <= now - state.get('heartbeat_at', 0) <= 120000
+                    and state.get('heartbeat_at', 0) >= since and state.get('activity_at', 0) >= since
                     and 0 <= now - state.get('activity_at', 0) <= 120000 and state.get('activity_error') == 0):
                 return state
             time.sleep(3)
@@ -123,8 +129,9 @@ def main():
         for name in UNITS:
             dest = Path('/etc/systemd/system') / name; save(dest); dest.write_bytes((source / 'bot/deploy' / name).read_bytes()); dest.chmod(0o644)
         command(['systemctl', 'daemon-reload'])
+        started = int(time.time() * 1000)
         command(['systemctl', 'start', 'stacksignal-openclaw', 'stacksignal-bot'])
-        report['stage'] = 'verify_activity'; report['runtime_state'] = wait_ready()
+        report['stage'] = 'verify_activity'; report['runtime_state'] = wait_ready(started)
         report['stage'] = 'verify_model_and_catalog'
         smoke_env = {k: env[k] for k in ('WHATSAPP_WEBHOOK_SECRET', 'WHATSAPP_APP_ORIGIN', 'OLLAMA_MODEL') if k in env}
         smoke = json.loads(command(run_as + ['/opt/node/bin/node', str(source / 'bot/deploy/columbus-answer-smoke.mjs')], timeout=400, env=smoke_env))
@@ -138,7 +145,8 @@ def main():
             raise RuntimeError('Outbound echo verification failed')
         report['outbound_verification'] = smoke
         report['stage'] = 'verify_restart'
-        command(['systemctl', 'restart', 'stacksignal-openclaw']); report['runtime_state'] = wait_ready()
+        started = int(time.time() * 1000)
+        command(['systemctl', 'restart', 'stacksignal-openclaw']); report['runtime_state'] = wait_ready(started)
         command(['systemctl', 'enable', '--now', UNITS[1]])
         command(['systemctl', 'start', UNITS[0]], timeout=110)
         if held_digest() != held_before or env_path.read_bytes() != env_bytes or cfg_path.read_bytes() != cfg_bytes:
