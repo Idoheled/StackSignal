@@ -129,7 +129,8 @@ HTTP health is green. Check `openclaw channels status --json` under the existing
 service account and inspect private diagnostics; do not publish credentials.
 
 Before claiming a queued event, the worker requires a connected listener
-heartbeat no older than two minutes. It checks again after generation, since
+heartbeat no older than two minutes, successful session activity and completed
+incoming-queue delivery. It checks again after generation, since
 the connection can drop while Ollama composes the message. If that check fails,
 the same event and prepared text return to the queue without consuming a model
 retry or attempting a send. Missing, unreadable and stale heartbeat state fail
@@ -240,3 +241,18 @@ Provider references: [OpenClaw WhatsApp](https://docs.openclaw.ai/channels/whats
 The pinned Baileys helper `fetchLatestBaileysVersion()` reads a repository constant; `isLatest: true` does not prove that WhatsApp still accepts it. Version retirement around December 1, 2026 caused reconnect failures while registered credentials and systemd remained healthy. The reviewed adapter now uses `fetchLatestWaWebVersion()` through a ten-second, validated lookup. The patch validates the original package hash and only upgrades recognized StackSignal adapter states. Both group-verification and future pairing helpers use the same lookup.
 
 Do not relink, reset credentials, enable history or broaden group permissions for this failure. Use the scoped existing-host recovery, then verify actual connection and receipt evidence. See [incident review](INCIDENT_REVIEW_2026-12-06.md). The 2026.10.3 runtime pin remains deliberate because the custom pre-decryption boundary is tied to that package; a full OpenClaw upgrade requires revalidating that boundary.
+
+
+### Session reliability (0.4.3)
+
+The gateway records outbound IDs before passing them to the pinned Baileys `sendMessage` API. Echoes are rejected before question parsing, including echoes received before the send promise resolves. Never reject all `fromMe` messages: that also blocks legitimate questions from the owner's linked phone. Bot notices must still use the non-command robot signature.
+
+`session_state` records only disconnect codes, activity timestamps and incoming-queue readiness; `outbound_messages` stores IDs/timestamps for seven days, with no message bodies. The original `runtime_state` schema remains unchanged for rollback compatibility. Fixed model error classes distinguish timeout, schema, sentence, language and availability failures without retaining prompts or raw output.
+
+The pre-decryption filter sends plain transport acknowledgements for intentionally ignored messages and top-level status envelopes. It passes routing attributes only, never their content. An error acknowledgement can keep the packet pending and withhold the rest of WhatsApp's incoming queue; dropping a top-level status without acknowledging it can also cause repeated disconnects. These ACKs are not read receipts. `receivedPendingNotifications` must confirm the server's offline queue has completed before notification delivery is ready. Readiness resets on connection startup, closure or an ACK failure. A local send echo does not prove that an external phone command can arrive.
+
+A fixed active-session IQ must receive a server acknowledgement; presence then becomes available briefly and returns to unavailable, followed by an acknowledged ping. This runs on connection and every six hours. If the local session lacks a push name, fixed presence stanzas omit the name instead of inventing or changing the account profile. This can show the account online briefly; it does not send chat messages, fetch history, or change last-seen privacy settings. A successful write proves protocol execution, not the phone UI's expiry status: check Linked devices after rollout. WhatsApp controls revocation; no implementation guarantees indefinite pairing.
+
+`stacksignal-whatsapp-watchdog.timer` checks every minute. A stale/disconnected listener, failed/stale activity refresh or blocked incoming queue gets five minutes to recover; startup gets a separate five-minute grace. Restarts are at least ten minutes apart, capped at three per hour. Codes 401/403/440 stop automatic recovery. A deliberate service stop stays stopped. The watchdog never changes credentials, routes or queues.
+
+Use the guarded `columbus_reliability` maintenance operation for an existing paired fixed-group host. It verifies the exact pinned socket, preserves configuration and uncertain deliveries, backs up code/SQLite, installs the listener and timer, verifies synthetic English answers and the signed catalog, sends one durable operational echo check, reconnects, and rolls back code on failure. A successful group send alone is insufficient: its echo must be observed and absent from the question ledger. Never replay an uncertain check.

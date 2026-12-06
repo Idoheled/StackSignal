@@ -15,9 +15,9 @@ STAGE="request_validation"
 
 def validate_request(request,sha,now=None):
     now=time.time()*1000 if now is None else now
-    diagnostic=request.get("operation") in ("columbus_diagnostics","delivery_recovery")
+    diagnostic=request.get("operation") in ("columbus_diagnostics","delivery_recovery","columbus_reliability")
     if (request.get("sha")!=sha or (not diagnostic and not re.fullmatch(r"[1-9][0-9]{7,14}",request.get("phone","")))
-        or request.get("operation","pair") not in ("pair","activation_test","delivery_readiness","columbus_deploy","columbus_diagnostics","delivery_recovery")
+        or request.get("operation","pair") not in ("pair","activation_test","delivery_readiness","columbus_deploy","columbus_diagnostics","delivery_recovery","columbus_reliability")
         or request.get("verification_mode") not in (None,"answer_only","quality_audit")
         or(request.get("verification_mode")=="quality_audit" and request.get("operation")!="columbus_diagnostics")
         or not re.fullmatch(r"[0-9a-f]{64}",request.get("key",""))
@@ -91,6 +91,16 @@ def main():
             run(ssh+["sudo install -d -m 0755 /opt/stacksignal-pairing && sudo tar -xf stacksignal-pairing.tar -C /opt/stacksignal-pairing && rm stacksignal-pairing.tar"])
             private={k:request[k] for k in ("key","session","expires_at")}
             if "phone" in request:private["phone"]=request["phone"]
+            if request.get("operation")=="columbus_reliability":
+                STAGE="install_existing_listener_reliability"
+                private.update(operation="columbus_reliability",sha=sha)
+                raw=run(ssh+["sudo python3 /opt/stacksignal-pairing/bot/deploy/deploy-reliability.py"],json.dumps(private).encode(),timeout=1000)
+                result=json.loads(raw)
+                if result.get("session")!=request["session"] or result.get("status")!="private_result":raise RuntimeError("Invalid private reliability result")
+                print("MAINTENANCE_ENCRYPTED:"+json.dumps({k:result[k] for k in ("status","session","nonce","encrypted","tag")},separators=(",",":")),flush=True)
+                if result.get('operation_ok') is not True:raise RuntimeError('Reliability verification incomplete; inspect the encrypted report')
+                print(json.dumps({"status":"reliability_verified","provisioning_enabled":False}),flush=True)
+                return
             if request.get("operation")=="delivery_recovery":
                 STAGE="recover_existing_delivery_runtime"
                 private.update(operation="delivery_recovery",sha=sha)

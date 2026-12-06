@@ -47,6 +47,18 @@ export function questionFrom(envelope, type, target, { now = Date.now(), activat
 export function restrictSocket(sock, target, observe = () => {}) {
   requireGroup(target);
   if(typeof sock.sendMessageAck!=='function')throw new Error('Pinned WhatsApp acknowledgement API unavailable');
+  // A transport ACK consumes an intentionally ignored packet; it is not a read
+  // receipt. NACK 500 leaves it pending and can block the entire offline queue.
+  // Pass only routing metadata: never read, log or decrypt blocked content.
+  const acknowledge=(node,tag,code)=>{
+    const attrs={};
+    for(const key of ['id','from','participant','recipient','type'])if(typeof node?.attrs?.[key]==='string'&&node.attrs[key].length<=256)attrs[key]=node.attrs[key];
+    if(attrs.id&&attrs.from)void Promise.resolve().then(()=>sock.sendMessageAck({tag,attrs}))
+      .then(()=>observe(code+'_ack_sent')).catch(()=>observe(code+'_ack_failed'));
+  };
+  // Baileys rc14 has no handler for WhatsApp's top-level status stanzas.
+  // Consume their envelope only, including offline statuses, to release delivery.
+  sock.ws.on('CB:status',node=>{observe('frame_status');acknowledge(node,'status','status');});
   const original = sock.ws.listeners('CB:message');
   if (!original.length) throw new Error('Pinned WhatsApp message boundary unavailable');
   sock.ws.removeAllListeners('CB:message');
@@ -57,12 +69,7 @@ export function restrictSocket(sock, target, observe = () => {}) {
       observe('frame_blocked');
       if(node?.attrs?.recipient===target)observe('unrecognized_group_sender');
       if(identities.some(jid=>accountJid(jid)&&accountJid(jid)===accountJid(node?.attrs?.from)))observe(node?.attrs?.recipient?'self_other_recipient':'self_unrouted');
-      // Match the pinned vendor's ignored-message NACK without passing the
-      // ciphertext or original node to any parser, logger or receive handler.
-      const attrs={};
-      for(const key of ['id','from','participant','recipient','type'])if(typeof node?.attrs?.[key]==='string'&&node.attrs[key].length<=256)attrs[key]=node.attrs[key];
-      if(attrs.id&&attrs.from)void Promise.resolve().then(()=>sock.sendMessageAck({tag:'message',attrs},500))
-        .then(()=>observe('blocked_ack_sent')).catch(()=>observe('blocked_ack_failed'));
+      acknowledge(node,'message','blocked');
       return;
     }
     observe(node.attrs.from===target?'frame_group':'frame_self_group');

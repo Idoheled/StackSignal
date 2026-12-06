@@ -1,29 +1,37 @@
-// Explicit owner-authorized group test. Durable intent prevents replay on rerun.
+// One owner-authorized operational notice checks the real gateway echo path.
+// It deliberately matches the question prefix. It MUST NOT become a question.
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
+import {setTimeout as delay} from 'node:timers/promises';
 import {sendWhatsApp} from '/opt/stacksignal/bot/transport.mjs';
 import {requireGroup} from '/opt/stacksignal/bot/columbus-policy.mjs';
 process.umask(0o077);
 const request=JSON.parse(readFileSync(0,'utf8')),target=requireGroup(request.destination.group_jid);
-if(!request.destination.group_verified || request.destination.group_name!=='StackSignal' || !/^[a-f0-9]{40}$/.test(request.sha))throw Error('Verified release request required');
-const path='/var/lib/stacksignal-bot/activation/columbus-'+request.sha+'.json';
+if(!request.destination.group_verified||request.destination.group_name!=='StackSignal'||!/^[a-f0-9]{40}$/.test(request.sha))throw Error('Verified release request required');
+const path='/var/lib/stacksignal-bot/activation/echo-'+request.sha+'.json';
+let report;
 if(existsSync(path)){
- const prior=JSON.parse(readFileSync(path,'utf8'));if(prior.status==='sent'){console.log(JSON.stringify(prior));process.exit(0);}throw Error('Prior question test requires reconciliation');
+ report=JSON.parse(readFileSync(path,'utf8'));
+ if(report.status==='sent'&&report.echo_suppressed===true){console.log(JSON.stringify(report));process.exit(0);}
+ // A confirmed send may resume read-only verification. An ambiguous send never retries.
+ if(report.status!=='sent_to_group'||!report.message_id)throw Error('Prior verification requires reconciliation');
+}else{
+ report={status:'sending',echo_suppressed:false,started_at:new Date().toISOString()};
+ writeFileSync(path,JSON.stringify(report),{mode:0o600,flag:'wx'});
+ const id=await sendWhatsApp('Columbus — automated recovery verification. This operational notice checks that bot messages do not trigger question replies.',{target,executable:'/opt/node/bin/openclaw'});
+ report={...report,status:'sent_to_group',message_id:id};writeFileSync(path,JSON.stringify(report));
 }
-const report={status:'started',questions:[]};writeFileSync(path,JSON.stringify(report),{mode:0o600,flag:'wx'});
-const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-for(const question of ['קולומבוס מה אתה יכול לעשות?']){
- const id=await sendWhatsApp(question,{target,executable:'/opt/node/bin/openclaw'});
- const entry={question_id:id,status:'sent_to_group'};report.questions.push(entry);writeFileSync(path,JSON.stringify(report));
- let found=false;
- for(let attempt=0;attempt<100;attempt++){
-  const db=new DatabaseSync('/var/lib/stacksignal-bot/columbus.sqlite',{readOnly:true});let row;
-  try{row=db.prepare('select status,message_id from questions where id=?').get(id);}finally{db.close();}
-  if(row?.status==='sent'&&row.message_id){entry.status='answered';entry.answer_id=row.message_id;found=true;break;}
-  if(row&&['failed','uncertain','busy','rate_limited'].includes(row.status))throw Error('Question reply incomplete: '+row.status);
-  await pause(2000);
+for(let attempt=0;attempt<20;attempt++){
+ const db=new DatabaseSync('/var/lib/stacksignal-bot/columbus.sqlite',{readOnly:true});let own,question;
+ try{
+  own=db.prepare('select echo_at from outbound_messages where id=?').get(report.message_id);
+  question=db.prepare('select status from questions where id=?').get(report.message_id);
+ }finally{db.close();}
+ if(question)throw Error('Operational notice became a question');
+ if(own?.echo_at){
+  report={...report,status:'sent',echo_suppressed:true,verified_at:new Date().toISOString()};
+  writeFileSync(path,JSON.stringify(report));console.log(JSON.stringify(report));process.exit(0);
  }
- if(!found)throw Error('No automatic group answer receipt');
- writeFileSync(path,JSON.stringify(report));
+ await delay(1000);
 }
-report.status='sent';writeFileSync(path,JSON.stringify(report));console.log(JSON.stringify(report));
+throw Error('Outbound echo was not observed');

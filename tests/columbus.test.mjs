@@ -5,12 +5,73 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {questionFrom,restrictSocket} from '../bot/columbus-policy.mjs';
-import {answerQuestion,ColumbusLedger,installColumbusBoundary,articleContext,capabilitiesReply,responseForQuestion,languageGuidance,referencesArticle} from '../bot/columbus-runtime.mjs';
+import {answerQuestion,answerFailureCode,ColumbusLedger,installColumbusBoundary,articleContext,capabilitiesReply,responseForQuestion,languageGuidance,referencesArticle} from '../bot/columbus-runtime.mjs';
 import {DeliveryStore} from '../bot/store.mjs';
-import {runtimeStatus} from '../bot/operations.mjs';
+import {runtimeStatus,deliveryReady} from '../bot/operations.mjs';
+import {refreshSessionActivity} from '../bot/session-activity.mjs';
 const target='123456789012345678@g.us',now=Date.now(),activatedAt=now-60000;
+test('diagnostics retain fixed failure classes and disconnect codes without private error text',()=>{
+ assert.equal(answerFailureCode(new DOMException('private prompt','TimeoutError')),'model_timeout');
+ assert.equal(answerFailureCode(new Error('Incomplete answer sentence')),'answer_sentence');
+ assert.equal(answerFailureCode(new SyntaxError('secret model response')),'answer_schema');
+ assert.equal(answerFailureCode(new Error('private upstream response')),'answer_generation');
+ const ledger=new ColumbusLedger(':memory:');
+ try{
+  ledger.heartbeat(false,now);ledger.disconnected(401);ledger.heartbeat(false,now+1);
+  assert.equal(ledger.db.prepare('select disconnect_code from session_state').get().disconnect_code,401);
+  ledger.heartbeat(true,now+2);assert.equal(ledger.db.prepare('select disconnect_code from session_state').get().disconnect_code,null);
+  ledger.disconnected('private error');assert.equal(ledger.db.prepare('select disconnect_code from session_state').get().disconnect_code,null);
+  // The previous runtime must still be able to heartbeat after a code rollback.
+  ledger.db.prepare('INSERT INTO runtime_state VALUES(1,?,?) ON CONFLICT(singleton) DO UPDATE SET connected=excluded.connected,heartbeat_at=excluded.heartbeat_at').run(1,now+3);
+  assert.equal(ledger.db.prepare('select heartbeat_at from runtime_state').get().heartbeat_at,now+3);
+ }finally{ledger.close();}
+});
+test('notification readiness requires a successful server activity probe once session tracking is installed',()=>{
+ const root=mkdtempSync(join(tmpdir(),'columbus-readiness-')),ledger=new ColumbusLedger(join(root,'columbus.sqlite'));
+ try{
+  ledger.heartbeat(true,now);assert.equal(deliveryReady(root,{now}),false);
+  ledger.activity(true,now);assert.equal(deliveryReady(root,{now}),false,'an open, active connection can still have a blocked incoming queue');
+  ledger.receiveReady(true);assert.equal(deliveryReady(root,{now}),true);
+  ledger.activity(false,now);assert.equal(deliveryReady(root,{now}),false);
+  ledger.activity(true,now-86400001);assert.equal(deliveryReady(root,{now}),false);
+  ledger.activity(true,now+10000);assert.equal(deliveryReady(root,{now}),false);
+ }finally{ledger.close();rmSync(root,{recursive:true,force:true});}
+});
 const message=(text,change={})=>({key:{remoteJid:target,id:'SYNTHETIC12345',participant:'55555@s.whatsapp.net'},messageTimestamp:Math.floor(now/1000),message:{conversation:text},...change});
 function socket(){const calls=[],acks=[];const ws=new EventEmitter(),ev=new EventEmitter();ws.on('CB:message',node=>calls.push(node));return{ws,ev,calls,acks,sendMessageAck:async(node,code)=>acks.push({node,code}),sendMessage:async(jid,body)=>{calls.push({jid,body});return{key:{id:'PROVIDER12345'}};},relayMessage:async jid=>calls.push(jid),groupMetadata:async jid=>({id:jid}),groupFetchAllParticipating:async()=>{throw Error('cross-group fetch');},fetchMessageHistory:async()=>{throw Error('history fetch');}};}
+test('a bot echo arriving before send confirmation cannot become a question; phone questions still work',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'columbus-echo-')),sock=socket();let generated=0,ownID;
+ sock.sendMessage=async(jid,body,options)=>{
+  ownID=options.messageId;
+  sock.ev.emit('messages.upsert',{type:'append',messages:[message(body.text,{key:{remoteJid:target,id:ownID,fromMe:true}})]});
+  return {key:{id:ownID}};
+ };
+ try{
+  installColumbusBoundary(sock,{target,enabled:true,activatedAt,base:root,generateAnswer:async()=>{generated++;return 'A valid technical answer.';}});
+  await sock.sendMessage(target,{text:'Columbus connection check — December 6'});
+  assert.equal(generated,0);
+  const ledger=new ColumbusLedger(join(root,'columbus.sqlite'));
+  try{assert(ledger.isOutbound(ownID));assert.equal(ledger.get(ownID),undefined);}finally{ledger.close();}
+  sock.ev.emit('messages.upsert',{type:'append',messages:[message('Columbus explain TCP',{key:{remoteJid:target,id:'OWNERPHONE123',fromMe:true}})]});
+  await new Promise(setImmediate);assert.equal(generated,1);
+ }finally{sock.ev.emit('connection.update',{connection:'close'});rmSync(root,{recursive:true,force:true});}
+});
+test('session activity requires server acknowledgements, restores unavailable and preserves unnamed profiles',async()=>{
+ const calls=[],ack=async(node,timeout)=>{calls.push(node);assert.equal(timeout,5000);return{tag:'iq',attrs:{type:'result'}};};
+ const sock={user:{name:'Synthetic'},query:ack,sendNode:async node=>calls.push(node),sendPresenceUpdate:async type=>calls.push(type)};
+ await refreshSessionActivity(sock,{wait:async ms=>assert.equal(ms,1000)});
+ assert.equal(calls[0].attrs.xmlns,'passive');assert.equal(calls[0].content[0].tag,'active');
+ assert.deepEqual(calls.slice(1,3),['available','unavailable']);assert.equal(calls[3].attrs.xmlns,'w:p');
+ calls.length=0;sock.sendPresenceUpdate=async type=>{calls.push(type);if(type==='available')throw Error('write failed');};
+ await assert.rejects(refreshSessionActivity(sock,{wait:async()=>{}}),/write failed/);
+ assert.deepEqual(calls.slice(1),['available','unavailable']);
+ calls.length=0;const user={id:'synthetic'};
+ await refreshSessionActivity({...sock,user,sendPresenceUpdate:async()=>{throw Error('Unnamed convenience API must not be used');}},{wait:async()=>{}});
+ assert.deepEqual(calls.slice(1,3),[{tag:'presence',attrs:{type:'available'}},{tag:'presence',attrs:{type:'unavailable'}}]);
+ assert.deepEqual(user,{id:'synthetic'},'no invented or changed profile name');
+ await assert.rejects(refreshSessionActivity({...sock,query:async()=>({tag:'iq',attrs:{type:'error'}})},{wait:async()=>{}}),/acknowledgement/);
+ await assert.rejects(refreshSessionActivity({...sock,query:()=>new Promise(()=>{})},{timeoutMs:5}),/timeout/);
+});
 test('English and Hebrew prefix requests are exact, fresh, text-only and group-bound',()=>{
  for(const text of ['Columbus explain KAI','columbus: explain KAI','קולומבוס תסביר על KAI'])assert(questionFrom(message(text),'notify',target,{now,activatedAt}));
  for(const mark of ['\u200f','\u200e','\u2067'])assert(questionFrom(message(mark+'קולומבוס מה אתה יכול לעשות?'),'notify',target,{now,activatedAt}));
@@ -72,13 +133,47 @@ test('blocked packets are acknowledged without reading ciphertext, so filtering 
  sock.ws.emit('CB:message',{tag:'message',attrs,get content(){throw Error('Private ciphertext read');},get message(){throw Error('Private body read');}});
  await new Promise(setImmediate);
  assert.equal(sock.calls.length,0);assert.equal(sock.acks.length,1);
- assert.deepEqual(sock.acks[0],{node:{tag:'message',attrs},code:500});
+ assert.deepEqual(sock.acks[0],{node:{tag:'message',attrs},code:undefined});
  assert(codes.includes('frame_blocked'));assert(codes.includes('blocked_ack_sent'));
  const frame={attrs:{from:target},content:[]};sock.ws.emit('CB:message',frame);assert.equal(sock.calls[0],frame);
  sock.sendMessageAck=async()=>{throw Error('Transport unavailable');};
  sock.ws.emit('CB:message',{attrs,get content(){throw Error('Private ciphertext read');}});await new Promise(setImmediate);
  assert(codes.includes('blocked_ack_failed'));assert.equal(sock.calls.length,1);
  const missing=socket();delete missing.sendMessageAck;assert.throws(()=>restrictSocket(missing,target),/acknowledgement API/);
+});
+test('ignored messages and live/offline status envelopes release delivery without reading any content',async()=>{
+ const sock=socket(),codes=[];restrictSocket(sock,target,code=>codes.push(code));
+ const blocked={attrs:{id:'BLOCKED123',from:'status@broadcast',type:'media',offline:'true'},get content(){throw Error('Status content accessed');}};
+ const group={attrs:{id:'GROUP12345',from:target},content:[]};
+ // Model the server withholding the next packet while a failed ACK is pending.
+ sock.sendMessageAck=async(node,error)=>{assert.equal(error,undefined);assert.equal(node.content,undefined);sock.ws.emit('CB:message',group);};
+ sock.ws.emit('CB:message',blocked);await new Promise(setImmediate);
+ assert.equal(sock.calls.length,1);assert.equal(sock.calls[0],group);
+ for(const offline of [undefined,'true']){
+  sock.ws.emit('CB:status',{tag:'status',attrs:{...blocked.attrs,offline},get content(){throw Error('Status content accessed');}});
+  await new Promise(setImmediate);
+ }
+ assert.equal(sock.calls.length,3);assert.equal(codes.filter(c=>c==='status_ack_sent').length,2);
+ sock.sendMessageAck=async()=>{throw Error('write failed');};sock.ws.emit('CB:status',blocked);await new Promise(setImmediate);
+ assert(codes.includes('status_ack_failed'));
+});
+test('incoming queue readiness resets on close or ACK failure and only server completion enables it',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'columbus-incoming-')),sock=socket();
+ try{
+  installColumbusBoundary(sock,{target,enabled:true,activatedAt,base:root});
+  assert.equal(runtimeStatus(root).session.receive_ready,0);
+  sock.ev.emit('connection.update',{receivedPendingNotifications:true});
+  assert.equal(runtimeStatus(root).session.receive_ready,1);
+  assert(runtimeStatus(root).receive.some(c=>c.code==='offline_complete'));
+  sock.sendMessageAck=async()=>{throw Error('transport failed');};
+  sock.ws.emit('CB:status',{attrs:{id:'STATUS12345',from:'status@broadcast'}});await new Promise(setImmediate);
+  assert.equal(runtimeStatus(root).session.receive_ready,0);
+  sock.ev.emit('connection.update',{receivedPendingNotifications:true});
+  sock.ev.emit('connection.update',{connection:'close'});
+  assert.equal(runtimeStatus(root).session.receive_ready,0);
+  sock.ev.emit('connection.update',{receivedPendingNotifications:true});
+  assert.equal(runtimeStatus(root).session.receive_ready,0,'late events cannot revive a closed socket');
+ }finally{rmSync(root,{recursive:true,force:true});}
 });
 test('answers use only local Ollama and bounded text, without tools or configurable destinations',async()=>{
  let request;

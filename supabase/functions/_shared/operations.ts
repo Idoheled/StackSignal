@@ -24,8 +24,13 @@ export function assessHealth(s:any, bot:any, website:boolean, now=Date.now()): S
  const n=s.notifications||{};
  add('dispatch','New-link delivery',Boolean(n.enabled)&&(Number(n.stuck)>0||Number(n.uncertain)>0||Number(n.admission_gaps)>0||Number(bot?.deliveries?.uncertain)>0||Number(bot?.deliveries?.stuck)>0),`${Number(n.sent)||0} confirmed; ${Number(n.pending)||0} pending; ${Math.max(Number(n.uncertain)||0,Number(bot?.deliveries?.uncertain)||0)} uncertain; ${Number(n.admission_gaps)||0} missing eligible events.`,null,!n.enabled);
  stages.push({key:'website',label:'Platform website',status:website?'healthy':'down',detail:website?'Configured public application responded.':'Platform status endpoint did not pass its check.'});
- const connected=bot?.connected===true&&Number.isFinite(bot?.heartbeat_at)&&now-Number(bot.heartbeat_at)<120000;
- stages.push({key:'whatsapp',label:'WhatsApp connection',status:connected?'healthy':'down',detail:connected?'Paired group listener has a fresh connected heartbeat.':'Receiver or paired group listener is unavailable/stale.'});
+ const heartbeatOK=bot?.connected===true&&Number.isSafeInteger(bot?.heartbeat_at)&&now-bot.heartbeat_at>=-5000&&now-bot.heartbeat_at<=120000;
+ const session=bot?.session;
+ const activityOK=!session||(session.activity_error===0&&Number.isSafeInteger(session.activity_at)&&now-session.activity_at>=-5000&&now-session.activity_at<=86400000);
+ const receiveOK=!session||!('receive_ready' in session)||session.receive_ready===1;
+ const connected=heartbeatOK&&activityOK&&receiveOK;
+ const detail=!heartbeatOK?'Receiver or paired group listener is unavailable/stale.':!activityOK?'WhatsApp session activity is failed or stale.':!receiveOK?'WhatsApp is connected but its incoming queue is not ready.':session?'Paired listener, acknowledged activity and incoming delivery are ready.':'Paired group listener has a fresh connected heartbeat.';
+ stages.push({key:'whatsapp',label:'WhatsApp connection',status:connected?'healthy':'down',detail});
  stages.push({key:'ollama',label:'Local LLM',status:bot?.ollama_ok===true?'healthy':'down',detail:bot?.ollama_ok===true?'Local Ollama HTTP service responded.':'Local Ollama service did not respond.'});
  add('questions','Columbus questions',Number(bot?.questions?.failed_1h)>=3||Number(bot?.questions?.uncertain)>0||Number(bot?.questions?.stuck)>0,`${Number(bot?.questions?.answered_24h)||0} answered in 24h; ${Number(bot?.questions?.failed_1h)||0} recent generation failures; ${Number(bot?.questions?.stuck)||0} stuck questions.`);
  return stages;

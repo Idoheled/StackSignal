@@ -10,6 +10,15 @@ test('expected quota waits stay distinct from stuck work and unreachable service
  const stages=assessHealth(s,{connected:true,heartbeat_at:now,ollama_ok:true,questions:{}},true,now);assert(stages.every(x=>['healthy','waiting'].includes(x.status)));assert.equal(stages.find(x=>x.key==='evaluation')?.status,'waiting');
  const broken=assessHealth({...s,sources:{active:88,errors:1},jobs:{stuck:1},reviews:{overdue:1}},null,false,now);for(const key of['discovery','collection','evaluation','website','whatsapp','ollama'])assert(['down','degraded'].includes(broken.find(x=>x.key===key)!.status));
 });
+test('external health detects a blocked incoming queue or failed activity despite a fresh heartbeat',()=>{
+ const now=Date.now(),bot={connected:true,heartbeat_at:now,session:{activity_at:now,activity_error:0,receive_ready:1}};
+ const stage=(value:any)=>assessHealth({},value,true,now).find(s=>s.key==='whatsapp')!;
+ assert.equal(stage(bot).status,'healthy');
+ for(const session of [{...bot.session,receive_ready:0},{...bot.session,activity_error:1},{...bot.session,activity_at:now-86400001},{...bot.session,activity_at:now+6000}])assert.equal(stage({...bot,session}).status,'down');
+ assert(stage({...bot,session:{...bot.session,receive_ready:0}}).detail.includes('incoming queue'));
+ assert.equal(stage({...bot,heartbeat_at:now+6000}).status,'down');
+ assert.equal(stage({connected:true,heartbeat_at:now}).status,'healthy','legacy runtime remains observable during a rolling upgrade');
+});
 test('signed health and incident paths reject cross-purpose requests and never enter article context',async()=>{
  const store=new DeliveryStore(':memory:');try{
   const body='{"operation":"status"}',statusProvider=async()=>({connected:true,heartbeat_at:Date.now(),questions:{failed_1h:1}});

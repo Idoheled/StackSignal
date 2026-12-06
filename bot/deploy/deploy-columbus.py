@@ -84,7 +84,7 @@ try:
  backup.mkdir(parents=True,mode=0o700,exist_ok=True)
  saved.append((env,env_text.encode()));(backup/'bot.env').write_text(env_text)
  modified=True
- files=['bot/server.mjs','bot/store.mjs','bot/webhook.mjs','bot/worker.mjs','bot/transport.mjs','bot/message.mjs','bot/operations.mjs','bot/columbus-policy.mjs','bot/columbus-runtime.mjs','bot/whatsapp-version.mjs','supabase/functions/_shared/whatsapp-protocol.ts']
+ files=['bot/server.mjs','bot/store.mjs','bot/webhook.mjs','bot/worker.mjs','bot/transport.mjs','bot/message.mjs','bot/operations.mjs','bot/columbus-policy.mjs','bot/columbus-runtime.mjs','bot/session-activity.mjs','bot/whatsapp-version.mjs','supabase/functions/_shared/whatsapp-protocol.ts']
  for name in files:
   dest=runtime/name;prior=dest.read_bytes() if dest.exists() else None;saved.append((dest,prior))
   if prior is not None:
@@ -92,7 +92,7 @@ try:
   dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source/name,dest);dest.chmod(0o644)
  # Keep adapter imports inside the managed plugin's source-capture boundary.
  # They are reviewed source, not an external loader exception or extra agent.
- for name in ('bot/columbus-policy.mjs','bot/columbus-runtime.mjs','bot/whatsapp-version.mjs','bot/operations.mjs','supabase/functions/_shared/whatsapp-protocol.ts'):
+ for name in ('bot/columbus-policy.mjs','bot/columbus-runtime.mjs','bot/session-activity.mjs','bot/whatsapp-version.mjs','bot/operations.mjs','supabase/functions/_shared/whatsapp-protocol.ts'):
   dest=plugin_root/'stacksignal'/name;prior=dest.read_bytes() if dest.exists() else None;saved.append((dest,prior))
   dest.parent.mkdir(parents=True,exist_ok=True)
   for parent in [dest.parent,*dest.parents]:
@@ -119,10 +119,10 @@ try:
  if smoke.get('status')!='ready' or smoke.get('languages')!=['en','he'] or smoke.get('final_answer_only') is not True or smoke.get('semantic_verified') is not True or smoke.get('language_policy') not in ('english_first','bilingual') or smoke.get('catalog_verified') is not True or not 1<=smoke.get('catalog_rows',0)<=7 or smoke.get('group_messages_sent')!=0:raise RuntimeError('Final answer verification failed')
  report['answer_verification']=smoke
  if request.get('verification_mode')!='answer_only':
-  report['stage']='automatic_question_tests'
+  report['stage']='outbound_echo_test'
   smoke=json.loads(command(run_as+['/opt/node/bin/node',str(source/'bot/deploy/columbus-smoke.mjs')],json.dumps(request).encode(),timeout=500))
-  if smoke.get('status')!='sent' or len(smoke.get('questions',[]))!=1:raise RuntimeError('Question test did not complete')
-  report['questions']=smoke['questions']
+  if smoke.get('status')!='sent' or smoke.get('echo_suppressed') is not True:raise RuntimeError('Outbound echo test did not complete')
+  report['outbound_verification']=smoke
  report['stage']='restart_verification';command(['systemctl','restart','stacksignal-openclaw','stacksignal-bot']);connected()
  report.update(status='ready',stage='complete',group_only=True,personal_chats=False,history=False,tools=False,paired_preserved=True,receiver=health,
    runtime_sha=request['sha'],boundary_sha256=hashlib.sha256(plugin_path.read_bytes()).hexdigest(),services={name:subprocess.run(['systemctl','is-active','--quiet',name]).returncode==0 for name in ('stacksignal-bot','stacksignal-openclaw','ollama','caddy')})
