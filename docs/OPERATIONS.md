@@ -1,6 +1,20 @@
 # StackSignal operations checkpoints
 
 
+## December 6, 2026 — Columbus reliability follow-up (0.4.3)
+
+[PR #52](https://github.com/Idoheled/StackSignal/pull/52) adds durable outbound-echo suppression, brief session-activity refreshes and a bounded listener watchdog. [Quality run 47644749333](https://github.com/Idoheled/StackSignal/actions/runs/47644749333) passed 173 tests, Python maintenance suites, both TypeScript checks, the standalone build and 42 browser tests.
+
+The first [guarded rollout](https://github.com/Idoheled/StackSignal/actions/runs/47645088862) stopped in preflight before changing services. Temporary ingress and its request secret were removed. [PR #54](https://github.com/Idoheled/StackSignal/pull/54) adds fixed private failure diagnostics without relaxing the guard. [Read-only diagnostic run 47645566219](https://github.com/Idoheled/StackSignal/actions/runs/47645566219) confirmed that the recovery announcement's provider ID exactly matched the failed question ID. The paired account and all four services were healthy, but the credential metadata had neither a name nor notify name. The pinned Baileys presence API refuses unnamed sessions; no activity refresh had been claimed successful. The owner was asked to send a normal prefixed group message from his phone so the existing group-only receive path could learn the metadata without re-pairing or reading other chats.
+
+The phone-side test did not advance receive counters or populate that metadata. [PR #55](https://github.com/Idoheled/StackSignal/pull/55) therefore requires a server-acknowledged active-session IQ and ping, using fixed presence stanzas when no name is cached. It changes no account profile, pairing, routing or history policy. New notification sends also require a successful activity probe; failures keep the same event queued. [Quality run 47646242369](https://github.com/Idoheled/StackSignal/actions/runs/47646242369) passed 174 tests and the full browser/build/maintenance checks.
+
+[Guarded rollout 47646561423](https://github.com/Idoheled/StackSignal/actions/runs/47646561423) successfully installed VM reliability source `83a1125a7d1c9d0df6e5ba346820245dac2c6728`. Its encrypted report confirmed fresh server activity after restart at **12:01:22 UTC / 14:01:22 Israel**, all four application services plus the enabled watchdog timer, the sandboxed watchdog's ability to read the heartbeat, and unchanged pairing/configuration. All 223 uncertain VM delivery records were preserved byte-for-byte; none was replayed.
+
+The live prefix-matching operational canary was provider-confirmed and observed as an outgoing echo at **12:00:42 UTC / 14:00:42 Israel**, without creating a question. Synthetic English scheduler/networking answers, deterministic Hebrew identity guidance and the seven-row signed release catalog passed. These samples verify bounded output and the exercised behavior; they are not a guarantee of model factual accuracy. Temporary SSH ingress and the short-lived request secret were removed.
+
+The owner reopened Linked devices after rollout and confirmed that the Mac device’s “Logging out in 5 days” warning disappeared. A fresh inbound phone question remains a separate acceptance check. The watchdog also receives a five-minute startup grace before its normal healthy decision; both checks are recorded separately.
+
 ## December 6, 2026 — Columbus recovery and release 0.4.2
 
 The release includes connection-aware notification queuing, a live WhatsApp Web revision adapter, the consolidated dependency update and arXiv abstract extraction. See [incident review](INCIDENT_REVIEW_2026-12-06.md) for the cause, preserved delivery holds and verification limits.
