@@ -128,6 +128,14 @@ reconciliation. A disconnected WhatsApp gateway is a delivery failure even if
 HTTP health is green. Check `openclaw channels status --json` under the existing
 service account and inspect private diagnostics; do not publish credentials.
 
+Before claiming a queued event, the worker requires a connected listener
+heartbeat no older than two minutes. It checks again after generation, since
+the connection can drop while Ollama composes the message. If that check fails,
+the same event and prepared text return to the queue without consuming a model
+retry or attempting a send. Missing, unreadable and stale heartbeat state fail
+closed. Reconnection resumes ordinary pacing. This check cannot remove the
+ambiguity of a timeout after a send starts; those events stay held.
+
 ## Guarded manual maintenance
 
 The owner-only `whatsapp_pairing` manual CI operation accepts an exact-commit,

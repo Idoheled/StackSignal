@@ -5,7 +5,7 @@ import { handleWebhook } from "./webhook.mjs";
 import { generateMessage } from "./message.mjs";
 import { sendWhatsApp } from "./transport.mjs";
 import { processNext } from "./worker.mjs";
-import { runtimeStatus,formatIncident,watchdog } from './operations.mjs';
+import { runtimeStatus,formatIncident,watchdog,deliveryReady } from './operations.mjs';
 import { MAX_EVENT_BYTES, validateEvent } from "../supabase/functions/_shared/whatsapp-protocol.ts";
 
 process.umask(0o077);
@@ -48,7 +48,7 @@ const loop = (async () => {
     if (!target) { await delay(1000); continue; }
     try {
       const processed = await processNext(store, { generate: payload => payload.kind==='platform_incident'?formatIncident(payload):generateMessage(payload, { model }),
-        deliver: message => sendWhatsApp(message, { target }) });
+        ready: () => deliveryReady(state), deliver: message => sendWhatsApp(message, { target }) });
       await delay(processed ? 10_000 : 1000);
     } catch { console.error(JSON.stringify({ event: "worker_error" })); await delay(5000); }
   }

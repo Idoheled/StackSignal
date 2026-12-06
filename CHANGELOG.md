@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Keep new-link and incident notifications queued while the WhatsApp listener is disconnected or stale; recheck after generation and reuse the prepared message after reconnecting. Preserve uncertain sends for reconciliation.
+
 - Diagnose Columbus transport failures without requiring a phone number, with bounded service, queue and connection evidence in the encrypted maintenance report.
 
 ## [0.4.1] - 2026-11-22
