@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Diagnose Columbus transport failures without requiring a phone number, with bounded service, queue and connection evidence in the encrypted maintenance report.
+
 ## [0.4.1] - 2026-11-22
 
 - Reduce Supabase transfer by selecting only incomplete public inputs in the database, preserving the collection window, eight-item batch and existing schedules.
