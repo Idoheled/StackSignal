@@ -49,7 +49,12 @@ export function deliveryReady(base,{now=Date.now()}={}){
  try{
   db=new DatabaseSync(path,{readOnly:true});
   const row=db.prepare('select connected,heartbeat_at from runtime_state where singleton=1').get();
-  return row?.connected===1&&Number.isSafeInteger(row.heartbeat_at)&&row.heartbeat_at<=now+5000&&now-row.heartbeat_at<=120000;
+  if(!(row?.connected===1&&Number.isSafeInteger(row.heartbeat_at)&&row.heartbeat_at<=now+5000&&now-row.heartbeat_at<=120000))return false;
+  if(db.prepare("select 1 from sqlite_master where name='session_state'").get()){
+   const session=db.prepare('select activity_at,activity_error from session_state where singleton=1').get();
+   return session?.activity_error===0&&Number.isSafeInteger(session.activity_at)&&session.activity_at<=now+5000&&now-session.activity_at<=86400000;
+  }
+  return true;
  }catch{return false;}finally{db?.close();}
 }
 export function formatIncident(p){return ['🤖 *Columbus · קולומבוס*',p.phase==='recovery'?'🟢 Recovered. Even platforms deserve a comeback.':'🚨 Platform problem. The gremlins have been located.',`*${p.code.replaceAll('_',' ')}*`,p.summary,`Observed: ${p.observed_at}`,`Administrator health dashboard: ${p.ui_url}`].join('\n\n');}

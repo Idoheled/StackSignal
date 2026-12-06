@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {questionFrom,restrictSocket} from '../bot/columbus-policy.mjs';
 import {answerQuestion,answerFailureCode,ColumbusLedger,installColumbusBoundary,articleContext,capabilitiesReply,responseForQuestion,languageGuidance,referencesArticle} from '../bot/columbus-runtime.mjs';
 import {DeliveryStore} from '../bot/store.mjs';
-import {runtimeStatus} from '../bot/operations.mjs';
+import {runtimeStatus,deliveryReady} from '../bot/operations.mjs';
 import {refreshSessionActivity} from '../bot/session-activity.mjs';
 const target='123456789012345678@g.us',now=Date.now(),activatedAt=now-60000;
 test('diagnostics retain fixed failure classes and disconnect codes without private error text',()=>{
@@ -25,6 +25,16 @@ test('diagnostics retain fixed failure classes and disconnect codes without priv
   ledger.db.prepare('INSERT INTO runtime_state VALUES(1,?,?) ON CONFLICT(singleton) DO UPDATE SET connected=excluded.connected,heartbeat_at=excluded.heartbeat_at').run(1,now+3);
   assert.equal(ledger.db.prepare('select heartbeat_at from runtime_state').get().heartbeat_at,now+3);
  }finally{ledger.close();}
+});
+test('notification readiness requires a successful server activity probe once session tracking is installed',()=>{
+ const root=mkdtempSync(join(tmpdir(),'columbus-readiness-')),ledger=new ColumbusLedger(join(root,'columbus.sqlite'));
+ try{
+  ledger.heartbeat(true,now);assert.equal(deliveryReady(root,{now}),false);
+  ledger.activity(true,now);assert.equal(deliveryReady(root,{now}),true);
+  ledger.activity(false,now);assert.equal(deliveryReady(root,{now}),false);
+  ledger.activity(true,now-86400001);assert.equal(deliveryReady(root,{now}),false);
+  ledger.activity(true,now+10000);assert.equal(deliveryReady(root,{now}),false);
+ }finally{ledger.close();rmSync(root,{recursive:true,force:true});}
 });
 const message=(text,change={})=>({key:{remoteJid:target,id:'SYNTHETIC12345',participant:'55555@s.whatsapp.net'},messageTimestamp:Math.floor(now/1000),message:{conversation:text},...change});
 function socket(){const calls=[],acks=[];const ws=new EventEmitter(),ev=new EventEmitter();ws.on('CB:message',node=>calls.push(node));return{ws,ev,calls,acks,sendMessageAck:async(node,code)=>acks.push({node,code}),sendMessage:async(jid,body)=>{calls.push({jid,body});return{key:{id:'PROVIDER12345'}};},relayMessage:async jid=>calls.push(jid),groupMetadata:async jid=>({id:jid}),groupFetchAllParticipating:async()=>{throw Error('cross-group fetch');},fetchMessageHistory:async()=>{throw Error('history fetch');}};}
@@ -45,15 +55,21 @@ test('a bot echo arriving before send confirmation cannot become a question; pho
   await new Promise(setImmediate);assert.equal(generated,1);
  }finally{sock.ev.emit('connection.update',{connection:'close'});rmSync(root,{recursive:true,force:true});}
 });
-test('session activity is brief, sends no chat messages, restores unavailable and propagates failures',async()=>{
- const calls=[],sock={user:{name:'Synthetic'},sendPresenceUpdate:async type=>calls.push(type)};
+test('session activity requires server acknowledgements, restores unavailable and preserves unnamed profiles',async()=>{
+ const calls=[],ack=async(node,timeout)=>{calls.push(node);assert.equal(timeout,5000);return{tag:'iq',attrs:{type:'result'}};};
+ const sock={user:{name:'Synthetic'},query:ack,sendNode:async node=>calls.push(node),sendPresenceUpdate:async type=>calls.push(type)};
  await refreshSessionActivity(sock,{wait:async ms=>assert.equal(ms,1000)});
- assert.deepEqual(calls,['available','unavailable']);
+ assert.equal(calls[0].attrs.xmlns,'passive');assert.equal(calls[0].content[0].tag,'active');
+ assert.deepEqual(calls.slice(1,3),['available','unavailable']);assert.equal(calls[3].attrs.xmlns,'w:p');
  calls.length=0;sock.sendPresenceUpdate=async type=>{calls.push(type);if(type==='available')throw Error('write failed');};
  await assert.rejects(refreshSessionActivity(sock,{wait:async()=>{}}),/write failed/);
- assert.deepEqual(calls,['available','unavailable']);
- await assert.rejects(refreshSessionActivity({sendPresenceUpdate:async()=>{}},{wait:async()=>{}}),/unavailable/);
- await assert.rejects(refreshSessionActivity({user:{name:'Synthetic'},sendPresenceUpdate:()=>new Promise(()=>{})},{timeoutMs:5}),/timeout/);
+ assert.deepEqual(calls.slice(1),['available','unavailable']);
+ calls.length=0;const user={id:'synthetic'};
+ await refreshSessionActivity({...sock,user,sendPresenceUpdate:async()=>{throw Error('Unnamed convenience API must not be used');}},{wait:async()=>{}});
+ assert.deepEqual(calls.slice(1,3),[{tag:'presence',attrs:{type:'available'}},{tag:'presence',attrs:{type:'unavailable'}}]);
+ assert.deepEqual(user,{id:'synthetic'},'no invented or changed profile name');
+ await assert.rejects(refreshSessionActivity({...sock,query:async()=>({tag:'iq',attrs:{type:'error'}})},{wait:async()=>{}}),/acknowledgement/);
+ await assert.rejects(refreshSessionActivity({...sock,query:()=>new Promise(()=>{})},{timeoutMs:5}),/timeout/);
 });
 test('English and Hebrew prefix requests are exact, fresh, text-only and group-bound',()=>{
  for(const text of ['Columbus explain KAI','columbus: explain KAI','קולומבוס תסביר על KAI'])assert(questionFrom(message(text),'notify',target,{now,activatedAt}));

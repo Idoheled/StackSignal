@@ -86,8 +86,8 @@ def main():
             raise RuntimeError('Existing fixed-group boundary required')
         identity = json.loads((base / 'openclaw/credentials/whatsapp/default/creds.json').read_text())
         report['identity'] = {'registered': bool(identity.get('registered')), 'has_name': bool(identity.get('me', {}).get('name'))}
-        if not identity.get('registered') or not identity.get('me', {}).get('name'):
-            raise RuntimeError('Named paired session required')
+        if not identity.get('registered'):
+            raise RuntimeError('Existing paired session required')
         plugin = json.loads(command(run_as + ['/opt/node/bin/openclaw', 'plugins', 'inspect', 'whatsapp', '--json']))
         install = plugin.get('install', {})
         if install.get('resolvedName') != '@openclaw/whatsapp' or (install.get('resolvedVersion') or install.get('version')) != '2026.10.3':
