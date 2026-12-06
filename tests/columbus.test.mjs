@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {questionFrom,restrictSocket} from '../bot/columbus-policy.mjs';
 import {answerQuestion,answerFailureCode,ColumbusLedger,installColumbusBoundary,articleContext,capabilitiesReply,responseForQuestion,languageGuidance,referencesArticle} from '../bot/columbus-runtime.mjs';
 import {DeliveryStore} from '../bot/store.mjs';
-import {runtimeStatus} from '../bot/operations.mjs';
+import {runtimeStatus,deliveryReady} from '../bot/operations.mjs';
 import {refreshSessionActivity} from '../bot/session-activity.mjs';
 const target='123456789012345678@g.us',now=Date.now(),activatedAt=now-60000;
 test('diagnostics retain fixed failure classes and disconnect codes without private error text',()=>{
@@ -25,6 +25,16 @@ test('diagnostics retain fixed failure classes and disconnect codes without priv
   ledger.db.prepare('INSERT INTO runtime_state VALUES(1,?,?) ON CONFLICT(singleton) DO UPDATE SET connected=excluded.connected,heartbeat_at=excluded.heartbeat_at').run(1,now+3);
   assert.equal(ledger.db.prepare('select heartbeat_at from runtime_state').get().heartbeat_at,now+3);
  }finally{ledger.close();}
+});
+test('notification readiness requires a successful server activity probe once session tracking is installed',()=>{
+ const root=mkdtempSync(join(tmpdir(),'columbus-readiness-')),ledger=new ColumbusLedger(join(root,'columbus.sqlite'));
+ try{
+  ledger.heartbeat(true,now);assert.equal(deliveryReady(root,{now}),false);
+  ledger.activity(true,now);assert.equal(deliveryReady(root,{now}),true);
+  ledger.activity(false,now);assert.equal(deliveryReady(root,{now}),false);
+  ledger.activity(true,now-86400001);assert.equal(deliveryReady(root,{now}),false);
+  ledger.activity(true,now+10000);assert.equal(deliveryReady(root,{now}),false);
+ }finally{ledger.close();rmSync(root,{recursive:true,force:true});}
 });
 const message=(text,change={})=>({key:{remoteJid:target,id:'SYNTHETIC12345',participant:'55555@s.whatsapp.net'},messageTimestamp:Math.floor(now/1000),message:{conversation:text},...change});
 function socket(){const calls=[],acks=[];const ws=new EventEmitter(),ev=new EventEmitter();ws.on('CB:message',node=>calls.push(node));return{ws,ev,calls,acks,sendMessageAck:async(node,code)=>acks.push({node,code}),sendMessage:async(jid,body)=>{calls.push({jid,body});return{key:{id:'PROVIDER12345'}};},relayMessage:async jid=>calls.push(jid),groupMetadata:async jid=>({id:jid}),groupFetchAllParticipating:async()=>{throw Error('cross-group fetch');},fetchMessageHistory:async()=>{throw Error('history fetch');}};}
