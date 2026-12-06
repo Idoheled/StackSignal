@@ -64,6 +64,7 @@ def main():
                     and state.get('receive_ready') == 1):
                 return state
             time.sleep(3)
+        report['runtime_state'] = state
         raise RuntimeError('Connection/activity/incoming queue verification failed')
 
     def held_digest():
@@ -134,6 +135,9 @@ def main():
         started = int(time.time() * 1000)
         command(['systemctl', 'start', 'stacksignal-openclaw', 'stacksignal-bot'])
         report['stage'] = 'verify_activity'; report['runtime_state'] = wait_ready(started)
+        with sqlite3.connect((base / 'columbus.sqlite').as_uri() + '?mode=ro', uri=True) as db:
+            report['receive_counters'] = [dict(zip(('code', 'n', 'last_seen'), row))
+                for row in db.execute('select code,n,last_seen from receive_counters order by code')]
         report['stage'] = 'verify_model_and_catalog'
         smoke_env = {k: env[k] for k in ('WHATSAPP_WEBHOOK_SECRET', 'WHATSAPP_APP_ORIGIN', 'OLLAMA_MODEL') if k in env}
         smoke = json.loads(command(run_as + ['/opt/node/bin/node', str(source / 'bot/deploy/columbus-answer-smoke.mjs')], timeout=400, env=smoke_env))
