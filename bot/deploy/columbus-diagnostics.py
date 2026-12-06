@@ -27,7 +27,7 @@ with sqlite3.connect((base/'columbus.sqlite').as_uri()+'?mode=ro',uri=True) as d
  if db.execute("select 1 from sqlite_master where name='receive_counters'").fetchone():
   report['receive_counters']=[dict(zip(['code','n','last_seen'],row)) for row in db.execute('select code,n,last_seen from receive_counters order by code')]
 creds=json.loads((base/'openclaw/credentials/whatsapp/default/creds.json').read_text())
-report['identity']={'registered':bool(creds.get('registered')),'has_id':bool(creds.get('me',{}).get('id')),'has_lid':bool(creds.get('me',{}).get('lid'))}
+report['identity']={'registered':bool(creds.get('registered')),'has_id':bool(creds.get('me',{}).get('id')),'has_lid':bool(creds.get('me',{}).get('lid')),'has_name':bool(creds.get('me',{}).get('name')),'has_notify':bool(creds.get('me',{}).get('notify'))}
 report['services']={name:subprocess.run(['systemctl','is-active','--quiet',name]).returncode==0 for name in ('stacksignal-openclaw','stacksignal-bot','ollama','caddy')}
 report['service_state']=subprocess.run(['systemctl','show','stacksignal-openclaw','--property=ActiveState,SubState,Result,ExecMainStatus,NRestarts,ActiveEnterTimestamp,MemoryCurrent'],capture_output=True,text=True,timeout=10).stdout.splitlines()
 report['watchdog_timer_active']=subprocess.run(['systemctl','is-active','--quiet','stacksignal-whatsapp-watchdog.timer']).returncode==0

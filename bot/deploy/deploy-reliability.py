@@ -85,6 +85,7 @@ def main():
                 or wa.get('dmPolicy') != 'disabled' or wa.get('groupPolicy') != 'disabled' or cfg.get('tools', {}).get('deny') != ['*']):
             raise RuntimeError('Existing fixed-group boundary required')
         identity = json.loads((base / 'openclaw/credentials/whatsapp/default/creds.json').read_text())
+        report['identity'] = {'registered': bool(identity.get('registered')), 'has_name': bool(identity.get('me', {}).get('name'))}
         if not identity.get('registered') or not identity.get('me', {}).get('name'):
             raise RuntimeError('Named paired session required')
         plugin = json.loads(command(run_as + ['/opt/node/bin/openclaw', 'plugins', 'inspect', 'whatsapp', '--json']))
@@ -172,6 +173,9 @@ def main():
         Path('/etc/stacksignal/reliability-source').write_text(request['sha'] + '\n')
     except Exception as error:
         report['error_type'] = type(error).__name__
+        # All RuntimeError messages in this helper are fixed diagnostic strings.
+        if isinstance(error, RuntimeError):
+            report['error_code'] = str(error)[:200]
         if modified:
             subprocess.run(['systemctl', 'stop', UNITS[1], UNITS[0]], capture_output=True, timeout=120)
             if not timer_was_enabled:
