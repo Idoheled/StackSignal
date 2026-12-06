@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Diagnose Columbus transport failures without requiring a phone number, with bounded service, queue and connection evidence in the encrypted maintenance report.
+- Update the application, Cloudflare toolchain, React/form libraries and pinned CI actions together; resolve known dependency advisories, including transitive development tooling, while retaining the frozen lockfile and narrowly scoped release-age policy.
 
 ## [0.4.1] - 2026-11-22
 
