@@ -164,4 +164,4 @@ pairing, group-only boundary and original no-backfill cutoff are preserved.
 
 ### Follow-up reliability deployment
 
-Version 0.4.3 adds outbound echo suppression, fixed model-failure diagnostics, brief session activity refreshes and a bounded listener watchdog. The prior recovery notice accidentally matched the question prefix; it must not be taken as evidence that a person asked a question or that discovery summaries were failing. Exact deployment and phone verification evidence belongs in [OPERATIONS.md](OPERATIONS.md).
+Version 0.4.3 adds outbound echo suppression, fixed model-failure diagnostics, brief session activity refreshes, metadata-only receive acknowledgements and a bounded listener watchdog. The prior recovery notice accidentally matched the question prefix; it must not be taken as evidence that a person asked a question or that discovery summaries were failing. A connected socket and local send echo do not prove inbound delivery: rollout also requires server-confirmed queue completion and a separate phone-command check. Exact deployment and phone verification evidence belongs in [OPERATIONS.md](OPERATIONS.md).

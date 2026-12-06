@@ -6,6 +6,7 @@
 
 - Prevent Columbus from answering its own operational notices: persist outgoing stanza IDs before transmission, suppress their echoes, and retain linked-phone questions.
 - Refresh linked-device activity briefly on connection and every six hours, without posting keepalive messages or enabling chat history.
+- Unblock incoming WhatsApp delivery by acknowledging intentionally filtered messages and top-level status envelopes without error codes or content access; require the server's incoming-queue completion signal for readiness.
 - Recover abandoned WhatsApp listeners with a bounded systemd watchdog; explicit logout, forbidden and replaced-session responses require owner action.
 - Record fixed model-failure classes and add a reversible, exact-SHA reliability deployment with live activity, model/catalog, echo and restart checks.
 
