@@ -1,5 +1,27 @@
 # StackSignal operations checkpoints
 
+## December 11, 2026 — database workload reduction
+
+Applied `20261211074008_reduce_monitor_query_work` and
+`20261211074122_bound_cron_retention_work` from [PR #60](https://github.com/Idoheled/StackSignal/pull/60).
+The second hosted migration includes both the invoker-only helper and its cron
+command rollout. Repository filenames match hosted migration history.
+
+The first migration ran with transactional coverage and per-article release
+decision parity checks against existing data; either mismatch would have
+rolled back the change. Service-only coverage grants and private policy/helper
+grants were verified. Advisors reported no additional warnings. Cron IDs,
+schedules, active states and HTTP command-tail hashes were unchanged, and the
+complete WhatsApp dispatcher command retained its original hash.
+
+[Quality run 48737292658](https://github.com/Idoheled/StackSignal/actions/runs/48737292658)
+passed type checks, 178 automated tests, maintenance tests, build/security checks
+and the browser suite. The website, collector, VM runtime and provider budgets
+were not redeployed or changed. This backend patch is tracked on `dev`; the
+public website release remains v0.4.3. Resource measurements and account quota
+details stay outside this public repository. See
+[disk I/O diagnosis and rollback](FREE_PLAN_OPERATIONS.md#investigating-disk-io-warnings).
+
 
 ## December 6, 2026 — Columbus reliability follow-up (0.4.3)
 

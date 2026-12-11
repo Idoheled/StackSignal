@@ -126,7 +126,7 @@ The five-minute collector tick handles due queued work. Individual watches have 
 | **People control relevance** | Explain ranking, bound feedback, let administrators tune discovery, and confirm dismissals/destructive actions. |
 | **Private by design** | Invitation-only membership, server/database authorization, writer MFA and author-private notes. A public source repository does not grant workspace access. |
 | **Public material is untrusted** | Approved-host fetching, request/size/time limits and text-only rendering. A page cannot change system instructions or execute tools. |
-| **Zero-spend default** | Core collection needs no paid AI API. Provider quotas remain finite, budgets are enforced, and optional paid integrations are off. |
+| **Zero-spend default** | Core collection needs no paid AI API. Provider quotas remain finite, budgets are enforced, and optional paid integrations are off. See [free-plan operations and disk I/O checks](docs/FREE_PLAN_OPERATIONS.md). |
 | **Knowledge survives releases** | Preserve accounts, folders, notes and watches. Use additive migrations; keep frontend, database and collector rollouts separate. |
 | **Phones are a primary interface** | Wrapping titles, a full-width phone detail pane, safe-area spacing, accessible controls and browser-engine regressions. |
 

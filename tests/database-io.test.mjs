@@ -71,7 +71,7 @@ test('I/O optimizations preserve coverage, release policy, cron dispatch and ret
   }
   await db.exec("insert into cron.job(jobid,jobname,command,schedule,active) values(4,'ss-whatsapp-dispatch','unchanged WhatsApp command','* * * * *',true)");
   const before=(await db.query('select * from cron.job order by jobid')).rows;
-  const rollout=await readFile(new URL('../supabase/hosted/20261211072852_bound_cron_retention_work.sql',import.meta.url),'utf8');
+  const rollout=await readFile(new URL('../supabase/hosted/20261211074122_bound_cron_retention_work.sql',import.meta.url),'utf8');
   await db.exec(rollout);await db.exec(rollout);
   const after=(await db.query('select * from cron.job order by jobid')).rows;
   for(let i=0;i<3;i++){
