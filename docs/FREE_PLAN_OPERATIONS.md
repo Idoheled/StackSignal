@@ -72,6 +72,45 @@ their new RPCs. The RPCs can safely remain present if the callers are rolled
 back. No restoration of article data is needed because this change does not
 delete or rewrite it.
 
+## Investigating disk I/O warnings
+
+Database size, query buffer accesses and physical disk I/O measure different
+things. Check the Supabase Disk IO Balance chart for the alert window, alongside
+CPU, memory/swap and throughput/IOPS. The connector's healthy project status
+does not prove that the burst budget has recovered. The balance is not exposed
+by the Metrics API. Compare query-statistics deltas rather than treating totals
+since the last reset as today's load. Do not reset production statistics.
+
+Review coverage now materializes narrow policy flags, and checks the frozen
+review cohort only for unreviewed rows. Release-channel filtering returns early
+for stable releases and calculates a prerelease's project identity once before
+checking watch preferences. The policies, output fields and access grants are
+unchanged; no article bodies are materialized or cached by this change.
+
+The collector, evaluator and internal-review cron jobs already prune their own
+completed history older than seven days. `ss_private.prune_cron_history()` gates
+that existing cleanup to once per hour per job, using the atomic budget ledger.
+The five-minute jobs still invoke their HTTP endpoints on every tick. Cleanup
+can now lag its seven-day cutoff by up to one hour under normal scheduling.
+This does not introduce retention for dispatcher or orphaned cron history.
+
+Apply `reduce_monitor_query_work`, then the `bound_cron_retention_work` helper
+and its matching hosted rollout. The hosted script changes only recognized
+cleanup prefixes, preserves job IDs/schedules/enabled state and HTTP command
+tails, and fails on unfamiliar commands. Run it after the existing cron setup
+scripts on a fresh installation. It makes no immediate deletions.
+
+Verify output parity, policy tests, unchanged cron HTTP command hashes and a
+natural collection/evaluation/review cycle. Confirm that repeated ticks skip
+the cleanup scan, then compare the next comparable resource-chart window.
+Fewer shared-buffer accesses demonstrate reduced query work, not a measured
+percentage reduction in physical I/O.
+
+To roll back, restore the prior two function definitions from Git and restore
+each job's recorded original command using `cron.alter_job`. Keep job IDs,
+schedules, active states, Vault references and HTTP bodies unchanged. The
+unused invoker-only cleanup helper may remain; no data restore is needed.
+
 ## Cleanup is a separate decision
 
 Operational tables retain metrics for 30 days, traces for 14 days/up to 100,000
