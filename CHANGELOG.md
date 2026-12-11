@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Reduce repeated database policy/cohort checks in review coverage and release-channel filtering, preserving admission and prerelease decisions.
+- Bound the three existing cron-history cleanup scans to once per hour per job, preserving seven-day retention, collection schedules, HTTP invocations and all WhatsApp history.
+
 ## [0.4.3] - 2026-12-06
 
 - Prevent Columbus from answering its own operational notices: persist outgoing stanza IDs before transmission, suppress their echoes, and retain linked-phone questions.
