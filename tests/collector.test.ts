@@ -1,5 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+function evaluationHealthResponse(u:URL,health:Record<string,unknown>) {
+  const projection=u.searchParams.get("select");
+  if(projection==="value") return Response.json([{value:health}]);
+  assert.equal(projection,"cooldown_until:value->>cooldown_until,target_batch_size:value->>target_batch_size");
+  return Response.json([{
+    cooldown_until:health.cooldown_until??null,
+    target_batch_size:health.target_batch_size==null?null:String(health.target_batch_size),
+  }]);
+}
+
 let handler: (request: Request) => Promise<Response>;
 const healthFixture={checked_at:new Date().toISOString(),stars:400,watchers:10,recent_releases:3,latest_release:new Date().toISOString(),pushed_at:new Date().toISOString(),license:"Apache-2.0",active:true};
 const secret = "test-only-collector-secret-1234567890";
@@ -305,7 +315,7 @@ test("semantic sweep is cached, comparison-only, private-context safe and pauses
     if(url.pathname.endsWith("ss_settings")) {
       if(body) return Response.json([body]);
       if(url.searchParams.get("key")==="eq.profile") return Response.json([{value:{gemini_mode:mode,gemini_daily_limit:daily,gemini_monthly_limit:100,repo_discovery:false,interests:"vLLM, private.internal",search_monthly_limit:0}}]);
-      if(url.searchParams.get("key")==="eq.evaluation_health") return Response.json([{value:health}]);
+      if(url.searchParams.get("key")==="eq.evaluation_health") return evaluationHealthResponse(url,health);
       return Response.json([]);
     }
     if(url.pathname.endsWith("ss_articles")) {
@@ -375,6 +385,7 @@ test("multi-link batches save independent valid reviews and withhold an invalid 
     if(u.pathname.endsWith("ss_settings")) {
       if(u.searchParams.get("key")?.startsWith("eq.repo_health:")) return Response.json([{value:healthFixture}]);
       if(body) return Response.json([body]);
+      if(u.searchParams.get("key")==="eq.evaluation_health") return evaluationHealthResponse(u,health);
       return Response.json([{value:u.searchParams.get("key")==="eq.profile" ? {gemini_mode:"rerank",gemini_daily_limit:16,gemini_monthly_limit:496,repo_discovery:false,search_monthly_limit:0} : health}]);
     }
     if(u.pathname.endsWith("ss_articles")) {
@@ -455,6 +466,7 @@ test("independent evaluator isolates rejected batches without abandoning pending
     if(u.pathname.endsWith("ss_merge_evaluation_health")) {health={...health,...body.patch};return new Response(null,{status:204});}
     if(u.pathname.endsWith("ss_settings")) {
       if(body) return Response.json([body]);
+      if(u.searchParams.get("key")==="eq.evaluation_health") return evaluationHealthResponse(u,health);
       return Response.json([{value:u.searchParams.get("key")==="eq.profile" ? {gemini_mode:"rerank",gemini_daily_limit:16,gemini_monthly_limit:496,repo_discovery:false} : health}]);
     }
     if(u.pathname.endsWith("ss_evaluation_usage")) return Response.json({used_month:used,used_24h:used,used_provider_day:used});
@@ -496,14 +508,21 @@ test("24-hour local failover is independent of Gemini configuration and commits 
  const old=new Date(Date.now()-25*3600000).toISOString(),fresh=new Date().toISOString();
  const rows=Array.from({length:201},(_,i)=>({id:String(i),url:"https://kubernetes.io/local-"+i,topic:"Inference",discovered_at:old,content_hash:String(i),reference_meta:{public_evaluation_input:{title:"Public cache implementation",scope:"publisher_excerpt",text}}}));
  rows.push({id:"fresh",url:"https://unknown.example/fresh",topic:"Inference",discovered_at:fresh,content_hash:"fresh",reference_meta:{public_evaluation_input:{title:"Ambiguous fresh snippet",scope:"search_snippet",text}}});
- const batches:any[]=[],health:any[]=[];
+ const batches:any[]=[],health:any[]=[],memos:any[]=[];
  globalThis.fetch=async(input,init)=>{
   const u=new URL(String(input)),body=init?.body?JSON.parse(String(init.body)):undefined;
   assert.equal(u.hostname,"database.example","local failover must never contact Google or any external model");
   if(u.pathname.endsWith("ss_settings"))return Response.json([{value:{gemini_mode:"off",gemini_daily_limit:0}}]);
   if(u.pathname.endsWith("ss_merge_evaluation_health")){health.push(body.patch);return Response.json(null);}
   if(u.pathname.endsWith("ss_promote_overdue_link_jobs")){assert.equal(body.batch_size,500);return Response.json({promoted:0,cleared:0});}
-  if(u.pathname.endsWith("ss_internal_review_candidates")) {assert.equal(body.batch_size,500);return Response.json(rows);}
+  if(u.pathname.endsWith("ss_review_window")) {
+   assert.equal(body.policy_version,"dry-evidence-v1");
+   return Response.json({profile:{gemini_mode:"off",gemini_daily_limit:0},rows:rows.map(row=>({...row,review_memo:"memo-"+row.id}))});
+  }
+  if(u.pathname.endsWith("ss_limits")) {
+   memos.push(...body);
+   return new Response(null,{status:201});
+  }
   if(u.pathname.endsWith("ss_commit_internal_reviews")){batches.push(body.items);assert(body.items.every((x:any)=>x.evaluator==="policy"&&x.completion_path==="sla_failover"));return Response.json({committed:body.items.length,skipped:0});}
   if(u.pathname.endsWith("ss_evaluation_pipeline")||u.pathname.endsWith("ss_review_coverage"))return Response.json({});
   throw Error("Unexpected "+u.pathname);
@@ -511,6 +530,8 @@ test("24-hour local failover is independent of Gemini configuration and commits 
  try {
   const response=await handler(new Request("https://collector.example",{method:"POST",headers:{"x-collector-secret":secret},body:JSON.stringify({mode:"internal_review"})}));
   assert.equal(response.status,200);assert.equal((await response.json()).committed,201);assert.deepEqual(batches.map(x=>x.length),[50,50,50,50,1]);
+  assert.deepEqual(memos.map(m=>m.key),["memo-fresh"],"only deferred inputs may enter the cache");
+  assert(Date.parse(memos[0].expires_at)>Date.now());
   assert(!batches.flat().some((x:any)=>x.id==="fresh"));assert(health.some(x=>x.internal_review?.after_hours===24));
  } finally {globalThis.fetch=previous;delete environment.GEMINI_API_KEY;}
 });
@@ -525,7 +546,7 @@ test("one rejected fallback assessment cannot roll back unrelated reviews or sup
   const u=new URL(String(input)),body=init?.body?JSON.parse(String(init.body)):undefined;
   if(u.pathname.endsWith("ss_settings"))return Response.json([{value:{}}]);
   if(u.pathname.endsWith("ss_promote_overdue_link_jobs"))return Response.json({promoted:0,cleared:0});
-  if(u.pathname.endsWith("ss_internal_review_candidates"))return Response.json(rows);
+  if(u.pathname.endsWith("ss_review_window"))return Response.json({profile:{},rows});
   if(u.pathname.endsWith("ss_commit_internal_reviews")){
    attemptCount++;
    if(body.items.some((item:any)=>item.id===poisoned))return Response.json({code:"P0001",message:"Evidence is not grounded in the public input"},{status:400});
