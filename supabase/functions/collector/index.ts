@@ -286,16 +286,23 @@ async function queueMissingPublicInputs() {
     await db("ss_articles?id=eq."+row.id+(row.content_hash ? "&content_hash=eq."+encodeURIComponent(row.content_hash) : "&content_hash=is.null")+"&deleted_at=is.null&reference_meta->>evaluation=is.null&reference_meta->>public_extraction_requested=is.null","PATCH",{reference_meta:{...row.reference_meta,public_extraction_requested:approved ? "queued" : "unsupported"}});
   }
 }
-async function internalSweep(profile:any) {
+async function internalSweep() {
   const deadline=Date.now()+60_000;
   const collection=await rpc("ss_promote_overdue_link_jobs",{batch_size:500});
-  const rows=await rpc("ss_internal_review_candidates",{batch_size:500});
+  const {profile,rows}=await rpc("ss_review_window",{policy_version:INTERNAL_REVIEW_VERSION});
+  const memoKeys:string[]=[];
   const items=[];
   for(const row of rows) {
     const reviewed=internalReview(row,profile);
     const overdue=Date.parse(row.discovered_at)<=Date.now()-INTERNAL_REVIEW_DELAY_MS;
     const fresh=immediateInternalReview(row,reviewed);
-    if(!overdue&&!fresh)continue;
+    if(!overdue&&!fresh) {
+      // Future-dated repository signals can change eligibility without a write.
+      const h=row.reference_meta?.repo_health;
+      if (![h?.checked_at,h?.pushed_at,h?.latest_release].some(d=>Date.parse(d)>Date.now()))
+        memoKeys.push(row.review_memo);
+      continue;
+    }
     items.push({id:row.id,content_hash:row.content_hash,captured_input:row.reference_meta.public_evaluation_input||null,input:row.reference_meta.public_evaluation_input||null,
       ...reviewed,evaluator:"policy",completion_path:overdue ? "sla_failover" : "priority_fresh"});
   }
@@ -303,6 +310,14 @@ async function internalSweep(profile:any) {
     batch=>rpc("ss_commit_internal_reviews",{items:batch}),
     error=>error instanceof DatabaseOperationError && error.reviewValidation,
     deadline);
+  if(memoKeys.length) {
+    // An unavailable cache must never prevent the next review or hide a failure.
+    const expires_at=new Date(Date.now()+2*3600000).toISOString();
+    try {
+      await db("ss_limits?on_conflict=key","POST",memoKeys.map(key=>({key,n:1,expires_at})),
+        "resolution=merge-duplicates,return=minimal");
+    } catch { console.warn("internal_review_memo_unavailable"); }
+  }
   const lastRun=new Date().toISOString();
   const [pipeline,coverage]=await Promise.allSettled([rpc("ss_evaluation_pipeline"),evaluationCoverage()]);
   await evaluationHealth({
@@ -317,8 +332,8 @@ async function evaluateSweep(profile: any) {
   const mode = ["shadow","rerank"].includes(profile.gemini_mode) ? profile.gemini_mode : "off";
   const limit = Math.max(0,Math.min(Number(profile.gemini_daily_limit)||0,DAILY_REQUEST_CAP));
   const monthly = Math.max(0,Math.min(Number(profile.gemini_monthly_limit)||0,MONTHLY_REQUEST_CAP));
-  const old = await db("ss_settings?key=eq.evaluation_health&select=value");
-  const health = old[0]?.value || {};
+  const old = await db("ss_settings?key=eq.evaluation_health&select=cooldown_until:value->>cooldown_until,target_batch_size:value->>target_batch_size");
+  const health = old[0] || {};
   if (configured) {
     try { await evaluationHealth({coverage:await evaluationCoverage(),pipeline:await rpc("ss_evaluation_pipeline")}); } catch { /* Counts never spend quota. */ }
   }
@@ -870,8 +885,7 @@ Deno.serve(async (request) => {
     headers['X-StackSignal-Trace-Id'] = runId;
     try { await rpc('ss_ops_run_start',{run_id:runId,stage_name:stage}); } catch { console.warn('pipeline_run_diagnostics_unavailable'); }
     if(body.mode === "internal_review") {
-      const settings=await db("ss_settings?key=eq.profile&select=value");
-      const result=await internalSweep(settings[0].value);
+      const result=await internalSweep();
       count=result.committed;
       await finish('succeeded');
       return new Response(JSON.stringify({ok:true,mode:"internal_review",...result}),{headers});
